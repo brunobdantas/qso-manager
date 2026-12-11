@@ -29,10 +29,22 @@ from .api import (
 
 Base.metadata.create_all(bind=engine)
 
+from contextlib import asynccontextmanager
+from .services.integrity_monitor import IntegrityMonitor
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # The monitor is opt-in and never performs a remote write.
+    IntegrityMonitor.start()
+    yield
+
+
 app = FastAPI(
     title=f"{APP_NAME} API",
     description="Local-first QSO management, ADIF reconciliation, QSL evidence and audited logbook synchronization",
     version=__version__,
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -58,13 +70,6 @@ app.include_router(advanced.router)
 app.include_router(v8_online.router)
 app.include_router(product.router)
 app.include_router(integrity.router)
-
-# The monitor is opt-in and never performs a remote write.
-from .services.integrity_monitor import IntegrityMonitor
-
-@app.on_event("startup")
-def start_integrity_monitor():
-    IntegrityMonitor.start()
 
 
 FRONTEND_DIST = frontend_dist_dir()

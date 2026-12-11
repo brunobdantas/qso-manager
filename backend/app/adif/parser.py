@@ -48,22 +48,22 @@ class ADIFParser:
         
     def parse(self, content: str) -> Tuple[List[Dict[str, Any]], List[str]]:
         """Parse ADIF content and return records and errors."""
+        # Remove BOM if present before indexing into self.file_content
+        if content.startswith('\ufeff'):
+            content = content[1:]
+
         self.file_content = content
         self.records = []
         self.errors = []
         self.current_position = 0
         
-        # Remove BOM if present
-        if content.startswith('\ufeff'):
-            content = content[1:]
-        
-        # Find header end
-        header_end = content.find('<EOH>')
-        if header_end == -1:
+        # Find header end case-insensitively (<EOH> or <eoh>)
+        header_match = re.search(r'<eoh>', content, re.IGNORECASE)
+        if header_match is None:
             # No header, start from beginning
             self.current_position = 0
         else:
-            self.current_position = header_end + 5  # Skip <EOH>
+            self.current_position = header_match.end()  # Skip <EOH>
         
         # Parse records
         while self.current_position < len(content):

@@ -81,12 +81,13 @@ class CloudLogAdapter(ABC):
         incompatibility.  Credentials and proxy URLs are never included in the
         resulting error path.
         """
+        limits = httpx.Limits(max_keepalive_connections=10, max_connections=20)
         try:
-            return httpx.Client(timeout=60.0, follow_redirects=True)
+            return httpx.Client(timeout=60.0, follow_redirects=True, limits=limits)
         except (ValueError, ImportError) as exc:
             if not any(token in str(exc) for token in ("Unknown scheme for proxy URL", "SOCKS proxy", "socksio")):
                 raise
-            return httpx.Client(timeout=60.0, follow_redirects=True, trust_env=False)
+            return httpx.Client(timeout=60.0, follow_redirects=True, trust_env=False, limits=limits)
 
     def close(self) -> None:
         if self._owns_client:
@@ -219,17 +220,23 @@ class WRLCloudAdapter(CloudLogAdapter):
     }
 
     def _headers(self) -> Dict[str, str]:
+        cached = getattr(self, "_cached_headers", None)
+        if cached is not None:
+            return cached
         key = str(self.credentials.get("api_key") or "").strip()
         if not key:
             raise CloudProviderError("WRL Developer API Key is required")
-        return {"Authorization": f"Bearer {key}", "User-Agent": f"PU2BRU-QSO-Manager/{__version__}"}
+        cached = {"Authorization": f"Bearer {key}", "User-Agent": f"PU2BRU-QSO-Manager/{__version__}"}
+        self._cached_headers = cached
+        return cached
 
     def _request(self, method: str, path: str, **kwargs: Any) -> Dict[str, Any]:
         # Read requests can retry safely. Never replay POST/PATCH/DELETE automatically.
         attempts = 4 if method.upper() == "GET" else 1
+        headers = self._headers()
         for attempt in range(attempts):
             try:
-                response = self.client.request(method, self.base_url + path, headers=self._headers(), **kwargs)
+                response = self.client.request(method, self.base_url + path, headers=headers, **kwargs)
             except (httpx.TimeoutException, httpx.TransportError):
                 if attempt + 1 >= attempts:
                     raise
@@ -285,12 +292,25 @@ class WRLCloudAdapter(CloudLogAdapter):
         stamp = str(contact.get("timestamp") or "")
         qso_date = time_on = None
         if stamp:
-            try:
-                dt = datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(timezone.utc)
-                qso_date = dt.strftime("%Y-%m-%d")
-                time_on = dt.strftime("%H:%M:%S")
-            except ValueError:
-                pass
+            # Fast-path standard UTC ISO-8601 (e.g. 2026-11-09T12:00:00Z or .000Z)
+            if (
+                len(stamp) >= 20
+                and stamp[-1] == "Z"
+                and stamp[4] == "-"
+                and stamp[7] == "-"
+                and stamp[10] == "T"
+                and stamp[13] == ":"
+                and stamp[16] == ":"
+            ):
+                qso_date = stamp[:10]
+                time_on = stamp[11:19]
+            else:
+                try:
+                    dt = datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(timezone.utc)
+                    qso_date = dt.strftime("%Y-%m-%d")
+                    time_on = dt.strftime("%H:%M:%S")
+                except ValueError:
+                    pass
         record: Dict[str, Any] = {
             "CALL": contact.get("call"), "QSO_DATE": qso_date, "TIME_ON": time_on,
             "FREQ": contact.get("freq"), "BAND": WRLCloudAdapter._band(contact.get("band")),
@@ -302,7 +322,13 @@ class WRLCloudAdapter(CloudLogAdapter):
         }
         return {k: v for k, v in record.items() if v is not None and v != ""}
 
-    def fetch_all(self, progress_callback=None) -> Dict[str, Any]:
+    def _fetch_pages(
+        self,
+        *,
+        progress_callback=None,
+        prev_by_id: Optional[Dict[str, Dict[str, Any]]] = None,
+        overlap_threshold: int = 50,
+    ) -> Dict[str, Any]:
         # Cursor pagination must remain sequential. Track progress and detect repeated
         # cursors instead of silently producing a partial or endless full sync.
         records: List[Dict[str, Any]] = []
@@ -312,6 +338,10 @@ class WRLCloudAdapter(CloudLogAdapter):
         started = time.monotonic()
         requested_logbook = self.credentials.get("logbook_id")
         page_size = 250  # Negotiate on first page, fall back to 100 on 400/422.
+        incremental_active = bool(prev_by_id)
+        consecutive_unchanged = 0
+        last_stamp: Optional[str] = None
+        stopped_early = False
         while True:
             params: Dict[str, Any] = {"limit": page_size}
             if cursor:
@@ -328,12 +358,39 @@ class WRLCloudAdapter(CloudLogAdapter):
             contacts = payload.get("data") or []
             if not isinstance(contacts, list):
                 raise CloudProviderError("WRL contacts endpoint returned an invalid data collection")
-            records.extend(self._to_record(c) for c in contacts)
+            meta = payload.get("meta") or {}
+            if incremental_active:
+                remote_total = meta.get("total") or meta.get("totalCount") or meta.get("count")
+                if isinstance(remote_total, int) and remote_total < len(prev_by_id or {}):
+                    # Remote deletions detected; fall back to full sync so deleted records are removed.
+                    incremental_active = False
+
+            page_records: List[Dict[str, Any]] = []
+            for c in contacts:
+                rec = self._to_record(c)
+                page_records.append(rec)
+                if incremental_active:
+                    stamp = f"{rec.get('QSO_DATE') or ''}T{rec.get('TIME_ON') or ''}"
+                    if last_stamp and stamp > last_stamp:
+                        # Not reverse-chronological; disable early stop to avoid missing records.
+                        incremental_active = False
+                    last_stamp = stamp
+                    wrl_id = rec.get("APP_WRL_ID")
+                    prev_rec = prev_by_id.get(wrl_id) if wrl_id else None
+                    if prev_rec is not None and prev_rec == rec:
+                        consecutive_unchanged += 1
+                    else:
+                        consecutive_unchanged = 0
+
+            records.extend(page_records)
             pages += 1
             if progress_callback is not None:
                 progress_callback(pages, len(records), round(time.monotonic() - started, 2))
-            next_cursor = (payload.get("meta") or {}).get("nextCursor")
+            next_cursor = meta.get("nextCursor")
             if not next_cursor:
+                break
+            if incremental_active and consecutive_unchanged >= overlap_threshold:
+                stopped_early = True
                 break
             if next_cursor == cursor or next_cursor in seen_cursors:
                 raise CloudProviderError("WRL pagination repeated a cursor; previous snapshot was preserved")
@@ -343,6 +400,7 @@ class WRLCloudAdapter(CloudLogAdapter):
                 raise CloudProviderError("WRL paging safety limit reached")
         return {
             "records": records,
+            "stopped_early": stopped_early,
             "metadata": {
                 "pages": pages, "coverage": "API_FULL_SYNC",
                 "page_size_requested": page_size,
@@ -350,6 +408,57 @@ class WRLCloudAdapter(CloudLogAdapter):
                 "duration_seconds": round(time.monotonic() - started, 2),
             },
         }
+
+    def fetch_all(self, progress_callback=None) -> Dict[str, Any]:
+        result = self._fetch_pages(progress_callback=progress_callback)
+        result["metadata"]["sync_mode"] = "full"
+        result["metadata"]["incremental_streak"] = 0
+        return {"records": result["records"], "metadata": result["metadata"]}
+
+    def fetch_incremental(
+        self,
+        previous_snapshot: Optional[Dict[str, Any]] = None,
+        progress_callback=None,
+        force_full: bool = False,
+    ) -> Dict[str, Any]:
+        prev = previous_snapshot or {}
+        prev_records = list(prev.get("records") or [])
+        prev_meta = dict(prev.get("metadata") or {})
+        requested_logbook = self.credentials.get("logbook_id")
+        streak = int(prev_meta.get("incremental_streak") or 0)
+
+        can_incremental = (
+            not force_full
+            and bool(prev_records)
+            and prev_meta.get("coverage") == "API_FULL_SYNC"
+            and prev_meta.get("logbook_id") == requested_logbook
+            and streak < 10
+        )
+        prev_by_id = {r["APP_WRL_ID"]: r for r in prev_records if r.get("APP_WRL_ID")} if can_incremental else {}
+        if not prev_by_id:
+            return self.fetch_all(progress_callback=progress_callback)
+
+        overlap_threshold = min(50, len(prev_by_id))
+        result = self._fetch_pages(
+            progress_callback=progress_callback,
+            prev_by_id=prev_by_id,
+            overlap_threshold=overlap_threshold,
+        )
+        fetched = result["records"]
+        meta = result["metadata"]
+        if not result["stopped_early"]:
+            meta["sync_mode"] = "full"
+            meta["incremental_streak"] = 0
+            return {"records": fetched, "metadata": meta}
+
+        fetched_ids = {r.get("APP_WRL_ID") for r in fetched if r.get("APP_WRL_ID")}
+        reused = [r for r in prev_records if r.get("APP_WRL_ID") not in fetched_ids]
+        merged = fetched + reused
+        meta["sync_mode"] = "incremental"
+        meta["incremental_streak"] = streak + 1
+        meta["fetched_records"] = len(fetched)
+        meta["reused_records"] = len(reused)
+        return {"records": merged, "metadata": meta}
 
     @staticmethod
     def _create_payload(

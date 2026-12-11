@@ -93,3 +93,90 @@ def test_wrl_can_request_250_when_supported():
             result = adapter.fetch_all()
     assert observed == ["250"]
     assert result["metadata"]["page_size_requested"] == 250
+
+
+def test_wrl_incremental_stops_early_and_preserves_older_records():
+    pages_requested = []
+
+    def make_contact(idx: int, stamp: str):
+        return {
+            "id": f"wrl-{idx}",
+            "call": f"K1A{idx:02d}",
+            "timestamp": stamp,
+            "band": "15m",
+            "mode": "FT8",
+        }
+
+    # Build a 60-record previous snapshot (wrl-60 down to wrl-1)
+    prev_records = [
+        WRLCloudAdapter._to_record(make_contact(i, f"2026-11-{(i // 3) + 1:02d}T12:{i % 60:02d}:00Z"))
+        for i in range(60, 0, -1)
+    ]
+    prev_snapshot = {
+        "records": prev_records,
+        "metadata": {"coverage": "API_FULL_SYNC", "logbook_id": None, "incremental_streak": 0},
+    }
+
+    def handler(request):
+        cursor = request.url.params.get("cursor")
+        pages_requested.append(cursor or "page-1")
+        if cursor is None:
+            # 1 new record + 52 unchanged known records -> exceeds overlap_threshold=50 on page 1,
+            # but still has nextCursor="page-2" which should NOT be fetched!
+            data = [make_contact(61, "2026-11-25T10:00:00Z")] + [
+                make_contact(i, f"2026-11-{(i // 3) + 1:02d}T12:{i % 60:02d}:00Z")
+                for i in range(60, 8, -1)
+            ]
+            return httpx.Response(200, json={"data": data, "meta": {"nextCursor": "page-2"}})
+        raise AssertionError("Should not have requested page-2 during incremental sync")
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with WRLCloudAdapter({"api_key": "fake"}, client=client) as adapter:
+            result = adapter.fetch_incremental(prev_snapshot)
+
+    assert pages_requested == ["page-1"]
+    assert result["metadata"]["sync_mode"] == "incremental"
+    assert len(result["records"]) == 61
+    assert result["records"][0]["APP_WRL_ID"] == "wrl-61"
+    assert result["records"][-1]["APP_WRL_ID"] == "wrl-1"
+
+
+def test_wrl_incremental_falls_back_to_full_on_remote_deletion():
+    pages_requested = []
+
+    def make_contact(idx: int, stamp: str):
+        return {
+            "id": f"wrl-{idx}",
+            "call": f"K1A{idx:02d}",
+            "timestamp": stamp,
+            "band": "15m",
+            "mode": "FT8",
+        }
+
+    prev_records = [
+        WRLCloudAdapter._to_record(make_contact(i, f"2026-11-01T12:{i:02d}:00Z"))
+        for i in range(55, 0, -1)
+    ]
+    prev_snapshot = {
+        "records": prev_records,
+        "metadata": {"coverage": "API_FULL_SYNC", "logbook_id": None, "incremental_streak": 0},
+    }
+
+    def handler(request):
+        cursor = request.url.params.get("cursor")
+        pages_requested.append(cursor or "page-1")
+        if cursor is None:
+            # meta.total=54 < 55 means 1 record was deleted remotely -> must fetch page-2
+            data = [make_contact(i, f"2026-11-01T12:{i:02d}:00Z") for i in range(55, 2, -1)]
+            return httpx.Response(200, json={"data": data, "meta": {"nextCursor": "page-2", "total": 54}})
+        data = [make_contact(1, "2026-11-01T12:01:00Z")]
+        return httpx.Response(200, json={"data": data, "meta": {"nextCursor": None, "total": 54}})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with WRLCloudAdapter({"api_key": "fake"}, client=client) as adapter:
+            result = adapter.fetch_incremental(prev_snapshot)
+
+    assert pages_requested == ["page-1", "page-2"]
+    assert result["metadata"]["sync_mode"] == "full"
+    assert len(result["records"]) == 54
+

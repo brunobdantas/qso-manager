@@ -114,3 +114,13 @@ class TestADIFParser:
         fp2 = parser.compute_fingerprint(record2)
         
         assert fp1 != fp2
+
+    def test_parse_bom_and_lowercase_eoh(self):
+        """Ensure UTF-8 BOM and lowercase <eoh> do not shift field offsets."""
+        content = "\ufeff<adif_ver:5>3.1.7\n<eoh>\n<CALL:6>PU2BRU <QSO_DATE:8>20240115 <TIME_ON:6>120000 <BAND:3>20M <MODE:3>FT8 <eor>\n"
+        records, errors = parse_adif_content(content)
+        assert len(records) == 1
+        assert len(errors) == 0
+        assert records[0]["CALL"] == "PU2BRU"
+        assert records[0]["MODE"] == "FT8"
+

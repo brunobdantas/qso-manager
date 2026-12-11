@@ -148,11 +148,11 @@ class V9ProductService(V8OnlineService):
             }
         return super().test(provider)
 
-    def sync(self, provider: str, progress=None) -> Dict[str, Any]:
+    def sync(self, provider: str, progress=None, force_full: bool = False) -> Dict[str, Any]:
         provider = self._normalize_provider(provider)
         if provider == "HRD":
             raise CloudProviderError("HRD local is refreshed by importing a new ADIF export")
-        return super().sync(provider, progress=progress)
+        return super().sync(provider, progress=progress, force_full=force_full)
 
     def import_local_adif(self, provider: str, content: str, filename: str) -> Dict[str, Any]:
         provider = self._normalize_provider(provider)

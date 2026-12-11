@@ -101,6 +101,12 @@ class IntegrityStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_corrections_job ON corrections(job_id);
                 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS bulk_jobs(
+                    job_id TEXT PRIMARY KEY,
+                    status TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
             """)
 
     def _connect(self):
@@ -108,6 +114,35 @@ class IntegrityStore:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA journal_mode=WAL")
         return db
+
+    def save_bulk_job(self, job: Dict[str, Any]) -> None:
+        job_id = str(job.get("job_id") or "")
+        if not job_id:
+            return
+        payload = json.dumps(job, ensure_ascii=False, default=str)
+        with _LOCK, self._connect() as db:
+            db.execute(
+                """INSERT INTO bulk_jobs(job_id, status, payload, updated_at)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(job_id) DO UPDATE SET
+                       status=excluded.status,
+                       payload=excluded.payload,
+                       updated_at=excluded.updated_at""",
+                (job_id, str(job.get("status") or ""), payload, _now()),
+            )
+
+    def get_bulk_job(self, job_id: str) -> Optional[Dict[str, Any]]:
+        with _LOCK, self._connect() as db:
+            row = db.execute(
+                "SELECT payload FROM bulk_jobs WHERE job_id = ?", (str(job_id),)
+            ).fetchone()
+        if not row:
+            return None
+        try:
+            data = json.loads(row["payload"])
+            return data if isinstance(data, dict) else None
+        except (TypeError, ValueError):
+            return None
 
     def decisions(self) -> Dict[tuple, dict]:
         with _LOCK, self._connect() as db:

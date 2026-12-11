@@ -26,14 +26,72 @@ class CredentialStore:
         self.key_path = self.root / ".cloud-secret-key"
         self.store_path = self.root / "cloud-connections.enc"
 
+    _DPAPI_PREFIX = b"DPAPI1:"
+
+    @staticmethod
+    def _dpapi_protect(data: bytes) -> bytes:
+        import ctypes
+        from ctypes import wintypes
+
+        class DATA_BLOB(ctypes.Structure):
+            _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+        crypt32 = ctypes.windll.crypt32
+        kernel32 = ctypes.windll.kernel32
+        blob_in = DATA_BLOB(len(data), ctypes.cast(ctypes.create_string_buffer(data, len(data)), ctypes.POINTER(ctypes.c_char)))
+        blob_out = DATA_BLOB()
+        if not crypt32.CryptProtectData(ctypes.byref(blob_in), "PU2BRU-QSO-Manager", None, None, None, 0, ctypes.byref(blob_out)):
+            raise RuntimeError("Windows DPAPI CryptProtectData failed")
+        try:
+            return ctypes.string_at(blob_out.pbData, blob_out.cbData)
+        finally:
+            kernel32.LocalFree(blob_out.pbData)
+
+    @staticmethod
+    def _dpapi_unprotect(data: bytes) -> bytes:
+        import ctypes
+        from ctypes import wintypes
+
+        class DATA_BLOB(ctypes.Structure):
+            _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+        crypt32 = ctypes.windll.crypt32
+        kernel32 = ctypes.windll.kernel32
+        blob_in = DATA_BLOB(len(data), ctypes.cast(ctypes.create_string_buffer(data, len(data)), ctypes.POINTER(ctypes.c_char)))
+        blob_out = DATA_BLOB()
+        if not crypt32.CryptUnprotectData(ctypes.byref(blob_in), None, None, None, None, 0, ctypes.byref(blob_out)):
+            raise RuntimeError("Windows DPAPI CryptUnprotectData failed")
+        try:
+            return ctypes.string_at(blob_out.pbData, blob_out.cbData)
+        finally:
+            kernel32.LocalFree(blob_out.pbData)
+
     def _key(self) -> bytes:
         if self.key_path.exists():
             raw = self.key_path.read_bytes()
+            if raw.startswith(self._DPAPI_PREFIX):
+                if os.name != "nt":
+                    raise RuntimeError("DPAPI-protected key can only be decrypted on Windows")
+                unwrapped = self._dpapi_unprotect(raw[len(self._DPAPI_PREFIX):])
+                if len(unwrapped) != 32:
+                    raise RuntimeError("Invalid local credential key")
+                return unwrapped
             if len(raw) != 32:
                 raise RuntimeError("Invalid local credential key")
+            if os.name == "nt":
+                try:
+                    self.key_path.write_bytes(self._DPAPI_PREFIX + self._dpapi_protect(raw))
+                except Exception:
+                    pass
             return raw
         raw = AESGCM.generate_key(bit_length=256)
-        self.key_path.write_bytes(raw)
+        to_write = raw
+        if os.name == "nt":
+            try:
+                to_write = self._DPAPI_PREFIX + self._dpapi_protect(raw)
+            except Exception:
+                to_write = raw
+        self.key_path.write_bytes(to_write)
         try:
             os.chmod(self.key_path, 0o600)
         except OSError:

@@ -27,18 +27,33 @@ class QSOManagerBulkJobManager:
         return datetime.now(timezone.utc).isoformat()
 
     @classmethod
+    def _persist(cls, job: Dict[str, Any]) -> None:
+        try:
+            IntegrityStore().save_bulk_job(job)
+        except Exception:
+            pass
+
+    @classmethod
     def _set(cls, job_id: str, **changes: Any) -> None:
+        snapshot = None
         with cls._lock:
             if job_id in cls._jobs:
                 cls._jobs[job_id].update(changes)
+                if cls._jobs[job_id].get("status") in {"succeeded", "failed", "completed_with_errors", "running"}:
+                    snapshot = dict(cls._jobs[job_id])
+        if snapshot is not None and changes.get("status") in {"succeeded", "failed", "completed_with_errors"}:
+            cls._persist(snapshot)
 
     @classmethod
     def get(cls, job_id: str) -> Dict[str, Any]:
         with cls._lock:
             job = cls._jobs.get(job_id)
-            if not job:
-                raise LookupError("Bulk job not found")
-            return dict(job)
+            if job:
+                return dict(job)
+        persisted = IntegrityStore().get_bulk_job(job_id)
+        if persisted:
+            return persisted
+        raise LookupError("Bulk job not found")
 
     @classmethod
     def _trim(cls) -> None:
