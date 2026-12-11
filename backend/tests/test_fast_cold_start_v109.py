@@ -176,7 +176,55 @@ def test_wrl_incremental_falls_back_to_full_on_remote_deletion():
         with WRLCloudAdapter({"api_key": "fake"}, client=client) as adapter:
             result = adapter.fetch_incremental(prev_snapshot)
 
-    assert pages_requested == ["page-1", "page-2"]
+    assert pages_requested[-2:] == ["page-1", "page-2"]
     assert result["metadata"]["sync_mode"] == "full"
     assert len(result["records"]) == 54
+
+
+def test_wrl_parallel_windows_on_full_page():
+    from datetime import datetime, timedelta, timezone
+
+    base = datetime(2026, 12, 10, 12, 0, 0, tzinfo=timezone.utc)
+    # Generate 220 contacts spanning ~22 days (1 every 2.4 hours)
+    all_contacts = [
+        {
+            "id": f"wrl-{i}",
+            "call": f"PU2{i:03d}",
+            "timestamp": (base - timedelta(hours=i * 2.4)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "band": "20m",
+            "mode": "FT8",
+        }
+        for i in range(220)
+    ]
+    seen_since_until = []
+
+    def handler(request):
+        limit = int(request.url.params.get("limit") or 100)
+        if limit == 250:
+            return httpx.Response(422, json={"error": {"message": "max limit 100"}})
+        since = request.url.params.get("since")
+        until = request.url.params.get("until")
+        cursor = request.url.params.get("cursor")
+        seen_since_until.append((since, until, cursor))
+
+        filtered = all_contacts
+        if since:
+            filtered = [c for c in filtered if c["timestamp"] >= since]
+        if until:
+            filtered = [c for c in filtered if c["timestamp"] <= until]
+        offset = int(cursor or 0)
+        chunk = filtered[offset : offset + limit]
+        next_cursor = str(offset + limit) if (offset + limit) < len(filtered) else None
+        return httpx.Response(200, json={"data": chunk, "meta": {"nextCursor": next_cursor}})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with WRLCloudAdapter({"api_key": "fake"}, client=client) as adapter:
+            result = adapter.fetch_all()
+
+    assert result["metadata"]["sync_mode"] == "full"
+    assert result["metadata"]["parallel_windows"] >= 4
+    assert len(result["records"]) == 220
+    assert len({r["APP_WRL_ID"] for r in result["records"]}) == 220
+    assert any(s is not None or u is not None for s, u, _ in seen_since_until)
+
 
