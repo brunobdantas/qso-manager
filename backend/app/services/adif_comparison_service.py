@@ -41,8 +41,20 @@ class QSO:
         if not self.time:
             return None
         try:
-            hh, mm, ss = self.time.split(":")
-            return int(hh) * 3600 + int(mm) * 60 + int(ss)
+            text = str(self.time).strip()
+            if ":" in text:
+                parts = text.split(":")
+                hh = int(parts[0])
+                mm = int(parts[1]) if len(parts) > 1 else 0
+                ss = int(parts[2]) if len(parts) > 2 else 0
+                return hh * 3600 + mm * 60 + ss
+            digits = "".join(ch for ch in text if ch.isdigit())
+            if len(digits) >= 4:
+                hh = int(digits[:2])
+                mm = int(digits[2:4])
+                ss = int(digits[4:6]) if len(digits) >= 6 else 0
+                return hh * 3600 + mm * 60 + ss
+            return None
         except (ValueError, AttributeError):
             return None
 
@@ -50,7 +62,7 @@ class QSO:
 class ADIFComparisonService:
     """Compare exactly two ADIF snapshots without mutating application state."""
 
-    AUTO_TIME_SECONDS = 60
+    AUTO_TIME_SECONDS = 120
     REVIEW_TIME_SECONDS = 300
 
     def __init__(self) -> None:
@@ -131,7 +143,9 @@ class ADIFComparisonService:
         out: List[QSO] = []
         for idx, record in enumerate(records):
             call = str(record.get("CALL") or "").strip().upper()
-            date = str(record.get("QSO_DATE") or "").strip()
+            date = str(record.get("QSO_DATE") or "").strip().replace("/", "-")
+            if len(date) == 8 and date.isdigit():
+                date = f"{date[:4]}-{date[4:6]}-{date[6:8]}"
             if not call or not date:
                 continue
             mode = str(record.get("MODE") or "").strip().upper() or None
@@ -197,7 +211,7 @@ class ADIFComparisonService:
         family = a.mode_family if a.mode_family == b.mode_family else (a.mode_family or b.mode_family)
         if family == "CW":
             return 500
-        if family in {"SSB", "FM"}:
+        if family in {"SSB", "FM", "DIGITAL"}:
             return 3000
         return 1000
 

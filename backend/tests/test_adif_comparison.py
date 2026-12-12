@@ -48,3 +48,13 @@ def test_partial_export_never_claims_high_confidence_missing():
     b = rec(CALL="OTHER", QSO_DATE="20260903", TIME_ON="130000", BAND="10m", FREQ="28.074", MODE="FT8")
     result = ADIFComparisonService().compare(a, b, "A", "B", "FULL_EXPORT", "PARTIAL_EXPORT")
     assert result["missing_in_b"][0]["confidence"] == "INSUFFICIENT_COVERAGE"
+
+
+def test_ft8_audio_offset_and_eqsl_minute_rounding_match():
+    qrz = rec(CALL="EA4IQ", QSO_DATE="20251117", TIME_ON="105745", BAND="15m", FREQ="21.076", MODE="FT8")
+    eqsl = rec(CALL="EA4IQ", QSO_DATE="20251117", TIME_ON="105600", BAND="15m", FREQ="21.074", MODE="FT8")
+    result = ADIFComparisonService().compare(qrz, eqsl, "QRZ", "EQSL", "FULL_EXPORT", "FULL_EXPORT")
+    assert result["summary"]["matched"] == 1
+    assert result["summary"]["missing_in_a"] == 0
+    assert result["summary"]["missing_in_b"] == 0
+
