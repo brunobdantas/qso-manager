@@ -232,7 +232,7 @@ class WRLCloudAdapter(CloudLogAdapter):
 
     def _request(self, method: str, path: str, **kwargs: Any) -> Dict[str, Any]:
         # Read requests can retry safely. Never replay POST/PATCH/DELETE automatically.
-        attempts = 4 if method.upper() == "GET" else 1
+        attempts = 6 if method.upper() == "GET" else 1
         headers = self._headers()
         for attempt in range(attempts):
             try:
@@ -245,7 +245,7 @@ class WRLCloudAdapter(CloudLogAdapter):
             if response.status_code in {429, 500, 502, 503, 504} and attempt + 1 < attempts:
                 retry_after = response.headers.get("Retry-After", "")
                 try:
-                    delay = min(max(float(retry_after), 0), 30)
+                    delay = min(max(float(retry_after), 0.2), 30)
                 except ValueError:
                     delay = min(2 ** attempt, 8)
                 time.sleep(delay)
@@ -255,8 +255,8 @@ class WRLCloudAdapter(CloudLogAdapter):
             remaining_hdr = response.headers.get("X-RateLimit-Remaining")
             if remaining_hdr is not None:
                 try:
-                    if int(remaining_hdr) < 10:
-                        time.sleep(0.5)
+                    if int(remaining_hdr) < 5:
+                        time.sleep(0.25)
                 except ValueError:
                     pass
             if response.status_code == 204 or not response.content:
@@ -477,11 +477,11 @@ class WRLCloudAdapter(CloudLogAdapter):
                 oldest_dt = self._record_dt(page_records[-1])
                 if newest_dt is not None and oldest_dt is not None and newest_dt >= oldest_dt:
                     page1_span = max(timedelta(hours=6), newest_dt - oldest_dt)
-                    w1 = max(timedelta(days=2), min(timedelta(days=30), page1_span * 6))
-                    offsets = [w1, w1 * 3, w1 * 9]
-                    for days in (90, 180, 365, 730, 1825):
+                    w1 = max(timedelta(days=2), min(timedelta(days=21), page1_span * 5))
+                    offsets = [w1, w1 * 2.5, w1 * 6]
+                    for days in (25, 50, 90, 150, 240, 365, 540, 730, 1095, 1825):
                         td = timedelta(days=days)
-                        if td > offsets[-1] * 1.5:
+                        if td > offsets[-1] * 1.25:
                             offsets.append(td)
                     windows: List[tuple[Optional[str], Optional[str]]] = []
                     prev_bound = oldest_dt
@@ -507,7 +507,7 @@ class WRLCloudAdapter(CloudLogAdapter):
                                 progress_callback(total_pages, total_count, round(time.monotonic() - started, 2))
 
                     all_records = list(records)
-                    with ThreadPoolExecutor(max_workers=6, thread_name_prefix="wrl-win") as pool:
+                    with ThreadPoolExecutor(max_workers=8, thread_name_prefix="wrl-win") as pool:
                         futures = [
                             pool.submit(
                                 self._fetch_window,
@@ -585,15 +585,16 @@ class WRLCloudAdapter(CloudLogAdapter):
         prev = previous_snapshot or {}
         prev_records = list(prev.get("records") or [])
         prev_meta = dict(prev.get("metadata") or {})
-        requested_logbook = self.credentials.get("logbook_id")
+        requested_logbook = (str(self.credentials.get("logbook_id") or "").strip()) or None
+        prev_logbook = (str(prev_meta.get("logbook_id") or "").strip()) or None
         streak = int(prev_meta.get("incremental_streak") or 0)
 
         can_incremental = (
             not force_full
             and bool(prev_records)
             and prev_meta.get("coverage") == "API_FULL_SYNC"
-            and prev_meta.get("logbook_id") == requested_logbook
-            and streak < 10
+            and prev_logbook == requested_logbook
+            and streak < 50
         )
         prev_by_id = {r["APP_WRL_ID"]: r for r in prev_records if r.get("APP_WRL_ID")} if can_incremental else {}
         if not prev_by_id:

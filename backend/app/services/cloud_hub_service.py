@@ -85,7 +85,10 @@ class CloudHubService:
         if not PROVIDERS[provider].capabilities.get("read"):
             raise CloudProviderError(f"{provider} does not expose a supported full-log read API")
         with adapter_for(provider, self._credentials(provider)) as adapter:
-            result = adapter.fetch_all()
+            if hasattr(adapter, "fetch_incremental"):
+                result = adapter.fetch_incremental(self.snapshots.load(provider))
+            else:
+                result = adapter.fetch_all()
         records = result.get("records") or []
         metadata = result.get("metadata") or {}
         metadata.update({"source": "remote_api", "coverage": metadata.get("coverage") or "API_FULL_SYNC"})

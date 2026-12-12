@@ -120,7 +120,10 @@ class SyncJobManager:
             cls._set(job_id, phase="downloading", progress=20, message=f"Baixando QSOs do {provider}…")
 
             with adapter_for(provider, credentials) as adapter:
-                result = adapter.fetch_all()
+                if hasattr(adapter, "fetch_incremental"):
+                    result = adapter.fetch_incremental(service.snapshots.load(provider))
+                else:
+                    result = adapter.fetch_all()
 
             records = result.get("records") or []
             metadata = result.get("metadata") or {}
