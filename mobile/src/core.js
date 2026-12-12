@@ -111,6 +111,7 @@ export function consolidate(datasets,activeSources=['QRZ','WRL','CLUBLOG','EQSL'
     const m=matchRecords(qrz,right,'QRZ',source)
     for(const pair of m.matches){if(refs[pair.l.index])refs[pair.l.index][source]=pair.r.index}
     for(const r of m.unmatchedRight){
+      if(source==='EQSL'&&/^(?:SWL(?:\d|-|$)|[A-Z0-9]{1,3}\d{2,}SWL$|[A-Z]{1,2}\d*-\d+(?:-[A-Z0-9]+)?$)|\/SWL(?:$|\/)/i.test(r.call||''))continue
       let joined=false
       for(const node of orphans){
         const firstSource=Object.keys(node)[0], firstIndex=node[firstSource]

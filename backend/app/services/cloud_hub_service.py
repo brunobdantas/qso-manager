@@ -154,6 +154,9 @@ class CloudHubService:
                 continue
             snapshot = self.snapshots.load(provider)
             rows = snapshot.get("records") or []
+            if provider == "EQSL":
+                from ..adif.parser import is_swl_record
+                rows = [r for r in rows if not is_swl_record(r)]
             if not rows:
                 continue
             comparison = self.comparator.compare(

@@ -185,10 +185,13 @@ class QSOManagerWorkspace:
             provider for provider in active
             if self.hub.snapshots.summary(provider).get("downloaded_at") is not None
         ]
-        normalized = {
-            provider: self.comparator._normalize(rows, provider)
-            for provider, rows in snapshots.items()
-        }
+        normalized = {}
+        for provider, rows in snapshots.items():
+            norm = self.comparator._normalize(rows, provider)
+            if provider == "EQSL":
+                from ..adif.parser import is_swl_record
+                norm = [q for q in norm if not is_swl_record(rows[q.index])]
+            normalized[provider] = norm
 
         duplicate_refs = set()
         for provider, qsos in normalized.items():

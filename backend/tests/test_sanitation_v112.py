@@ -95,3 +95,51 @@ def test_spa_index_is_not_cached_across_upgrades(tmp_path):
     index.write_text("<html></html>", encoding="utf-8")
     response = _spa_index_response(index)
     assert response.headers["cache-control"] == "no-store, max-age=0"
+
+
+def test_swl_detection_matches_swl_without_false_positives():
+    from app.adif.parser import is_swl_record
+
+    assert is_swl_record({"CALL": "PY6091SWL"}) is True
+    assert is_swl_record({"CALL": "PY2BRU/SWL"}) is True
+    assert is_swl_record({"CALL": "SWL1234"}) is True
+    assert is_swl_record({"CALL": "F-12345"}) is True
+    assert is_swl_record({"CALL": "OK1-31415"}) is True
+    assert is_swl_record({"CALL": "PY2XYZ", "SWL": "Y"}) is True
+    assert is_swl_record({"CALL": "PY2XYZ", "APP_EQSL_SWL": "Y"}) is True
+
+    # Regular 1-digit amateur callsigns must never be ignored as SWL
+    assert is_swl_record({"CALL": "K1SWL"}) is False
+    assert is_swl_record({"CALL": "PY2SWL"}) is False
+    assert is_swl_record({"CALL": "PY2BRU"}) is False
+    assert is_swl_record({"CALL": "LU7EAT"}) is False
+
+
+def test_eqsl_outbox_swl_is_excluded_from_issues_and_integrity(tmp_path):
+    from app.services.integrity_service import IntegrityService, IntegrityStore
+    from app.services.qso_manager_workspace import QSOManagerWorkspace
+
+    service = _service(tmp_path)
+    service.snapshots.save("QRZ", [_qso("K1ABC")], {"coverage": "API_FULL_SYNC"})
+    service.snapshots.save(
+        "EQSL",
+        [_qso("K1ABC"), _qso("PY6091SWL", "14:00:00"), _qso("F-12345", "15:00:00")],
+        {"coverage": "API_FULL_SYNC", "download_strategy": "OUTBOX_ADIF_FILE"},
+    )
+
+    issues = service.issues(limit=50)
+    calls_in_issues = {item["call"] for item in issues["items"]}
+    assert "PY6091SWL" not in calls_in_issues
+    assert "F-12345" not in calls_in_issues
+
+    log_calls = {row["call"] for row in service.log(page=1, page_size=50)["items"]}
+    assert log_calls == {"K1ABC"}
+
+    workspace = QSOManagerWorkspace(hub=service.hub)
+
+    engine = IntegrityService(workspace=workspace, store=IntegrityStore(tmp_path))
+    report = engine.report(page_size=50)
+    eqsl_metrics = report["summary"]["providers"]["EQSL"]
+    assert eqsl_metrics["extra"] == 0
+    assert all(item["call"] not in {"PY6091SWL", "F-12345"} for item in report["items"])
+

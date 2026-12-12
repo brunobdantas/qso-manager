@@ -320,6 +320,9 @@ class IntegrityService:
         for p in full:
             records = self.workspace.hub.snapshots.load(p).get("records") or []
             norm = self.workspace.comparator._normalize(records, p)
+            if p == "EQSL":
+                from ..adif.parser import is_swl_record
+                norm = [q for q in norm if not is_swl_record(records[q.index])]
             normalized_by_provider[p] = norm
             by_key = defaultdict(list)
             for q in norm:

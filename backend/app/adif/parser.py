@@ -244,3 +244,24 @@ def parse_adif_content(content: str) -> Tuple[List[Dict[str, Any]], List[str]]:
     """Parse ADIF content string and return records and errors."""
     parser = ADIFParser()
     return parser.parse(content)
+
+
+_SWL_TRUTHY = {"Y", "YES", "1", "TRUE"}
+_SWL_CALL_RE = re.compile(
+    r"(?:^|/)SWL(?:$|/|-|\d)|^[A-Z0-9]{1,3}\d{2,}SWL$|^[A-Z]{1,2}\d*-\d+(?:-[A-Z0-9]+)?$"
+)
+
+
+def is_swl_record(record: Dict[str, Any]) -> bool:
+    """Return True when an ADIF/log record represents an SWL (listener) report rather than a 2-way QSO."""
+    if not isinstance(record, dict):
+        return False
+    for flag in ("SWL", "APP_EQSL_SWL"):
+        val = str(record.get(flag) or "").strip().upper()
+        if val in _SWL_TRUTHY:
+            return True
+    call = str(record.get("CALL") or "").strip().upper()
+    if not call:
+        return False
+    return bool(_SWL_CALL_RE.search(call))
+
