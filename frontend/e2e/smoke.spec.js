@@ -66,3 +66,40 @@ test('each area has its own URL and the back button works', async ({
     'page',
   )
 })
+
+test('the log streams large imports into a virtualized table', async ({
+  page,
+}) => {
+  // Runs last: it adds a local ADIF source to the temporary data directory.
+  const records = Array.from({ length: 450 }, (_, i) => {
+    const call = `PY${i}TST`
+    const day = String((i % 27) + 1).padStart(2, '0')
+    const time = `${String(i % 24).padStart(2, '0')}${String(i % 60).padStart(2, '0')}00`
+    return `<CALL:${call.length}>${call}<QSO_DATE:8>202611${day}<TIME_ON:6>${time}<BAND:3>20M<MODE:3>FT8<EOR>`
+  })
+  const content = '<ADIF_VER:5>3.1.0<EOH>\n' + records.join('\n')
+  await page.request.put('/api/product/sources/HRD/scope', {
+    data: { scope: 'ACTIVE' },
+  })
+  const imported = await page.request.put('/api/product/sources/HRD/adif', {
+    data: { content, filename: 'e2e.adi' },
+  })
+  expect(imported.ok()).toBe(true)
+
+  const pages = new Set()
+  page.on('request', (r) => {
+    const m = r.url().match(/\/api\/product\/log\?.*page=(\d+)/)
+    if (m) pages.add(m[1])
+  })
+  await page.goto('/#/log')
+  await expect(page.getByText(/450 QSO\(s\) consolidados/)).toBeVisible()
+  const table = page.locator('.u-logx-table')
+  const rendered = await table.locator('tbody tr:not([aria-hidden])').count()
+  expect(rendered).toBeGreaterThan(5)
+  expect(rendered).toBeLessThan(120)
+  for (let i = 0; i < 6 && !pages.has('2'); i++) {
+    await table.evaluate((el) => (el.scrollTop = el.scrollHeight))
+    await page.waitForTimeout(400)
+  }
+  expect(pages.has('2')).toBe(true)
+})
