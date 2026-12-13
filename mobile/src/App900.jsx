@@ -1,5 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import {
+  Award,
+  CircleAlert,
+  LayoutDashboard,
+  List,
+  Moon,
+  Monitor,
+  RadioTower,
+  RefreshCw,
+  Contrast,
+  Sun,
+  Wrench,
+} from 'lucide-react'
+import { THEMES, getTheme, nextTheme, setTheme } from './theme.js'
+import {
   loadAllDatasets,
   loadConnections,
   saveDataset,
@@ -61,14 +75,42 @@ const SHORT = {
   HRDLOG: 'HL',
   HRD: 'HRD',
 }
+// Same ids and labels as the desktop navigation (product contract).
 const NAV = [
-  ['overview', 'Visão geral', '⌂'],
-  ['log', 'Log', '◎'],
-  ['inbox', 'Pendências', '!'],
-  ['qsl', 'QSL', '✓'],
-  ['sources', 'Fontes', '◉'],
-  ['tools', 'Ferramentas', '⌘'],
+  ['overview', 'Painel', LayoutDashboard],
+  ['log', 'Log', List],
+  ['inbox', 'Conciliação', CircleAlert],
+  ['qsl', 'QSL', Award],
+  ['sources', 'Fontes', RadioTower],
+  ['tools', 'Ferramentas', Wrench],
 ]
+const THEME_ICONS = {
+  system: Monitor,
+  dark: Moon,
+  light: Sun,
+  contrast: Contrast,
+}
+
+function ThemeButton() {
+  const [theme, setThemeState] = useState(getTheme)
+  const Icon = THEME_ICONS[theme] || Monitor
+  const label = (THEMES.find(([id]) => id === theme) || THEMES[0])[1]
+  return (
+    <button
+      type="button"
+      className="m9-theme"
+      aria-label={'Tema: ' + label + '. Toque para trocar.'}
+      title={'Tema: ' + label}
+      onClick={() => {
+        const next = nextTheme(theme)
+        setTheme(next)
+        setThemeState(next)
+      }}
+    >
+      <Icon size={18} aria-hidden="true" />
+    </button>
+  )
+}
 const FIELDS = {
   QRZ: [['api_key', 'QRZ Logbook API Key', 'password']],
   WRL: [
@@ -669,9 +711,16 @@ export default function App900() {
           <small>PU2BRU · v{VERSION}</small>
           <h1>QSO Manager</h1>
         </div>
-        <button disabled={syncing} onClick={syncAll}>
-          ↻
-        </button>
+        <div className="m9-top-actions">
+          <ThemeButton />
+          <button
+            disabled={syncing}
+            onClick={syncAll}
+            aria-label="Atualizar todas as fontes"
+          >
+            <RefreshCw size={18} aria-hidden="true" />
+          </button>
+        </div>
       </header>
       {progress && <div className="m9-progress">{progress}</div>}
       {message && (
@@ -839,7 +888,7 @@ export default function App900() {
           <section className="m9-page">
             <div className="m9-head">
               <small>CAIXA DE ENTRADA</small>
-              <h2>Pendências</h2>
+              <h2>Conciliação</h2>
               <p>Somente o que merece uma decisão.</p>
             </div>
             <div className="m9-chips">
@@ -1173,7 +1222,9 @@ export default function App900() {
             className={tab === x[0] ? 'active' : ''}
             onClick={() => setTab(x[0])}
           >
-            <i>{x[2]}</i>
+            <i>
+              {React.createElement(x[2], { size: 20, 'aria-hidden': true })}
+            </i>
             <span>{x[1]}</span>
             {x[0] === 'inbox' && model.issues.length > 0 && (
               <em>{model.issues.length > 99 ? '99+' : model.issues.length}</em>

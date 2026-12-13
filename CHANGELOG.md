@@ -50,6 +50,12 @@
 
 ## [Não lançado]
 
+### Mobile com o visual novo
+
+- O app Android usa os mesmos tokens de design do desktop, agora em `shared/ui/tokens.css`: temas escuro, claro e alto contraste. Ele segue o tema do celular por padrão, e um botão no topo troca o tema, que fica salvo com a mesma chave do desktop.
+- Ícones Lucide no menu e no topo, fontes Inter e JetBrains Mono embutidas, menu com os mesmos nomes do desktop (Painel, Log, Conciliação, QSL, Fontes e Ferramentas) e textos pequenos aumentados para leitura no celular.
+- Removidos `mobile/src/App.jsx` e `mobile/src/mobile.css`, que não eram usados.
+
 ### TypeScript no frontend
 
 - TypeScript gradual: `lib/` (API, formatação, rotas, temas, confirmações, notificações) e os componentes novos (barra de status, notificações, esqueletos, paleta Ctrl+K) agora são `.ts`/`.tsx` com `strict`; o restante continua em JavaScript e pode migrar aos poucos.
@@ -106,7 +112,7 @@
 
 ### Design system e temas (modernização, fase 1)
 
-- Tokens de design em `frontend/src/styles/tokens.css`: todas as cores da interface agora vêm de variáveis semânticas (fundo, superfície, linha, texto, destaque, sucesso, alerta, erro), no lugar de 241 cores fixas.
+- Tokens de design em `frontend/src/styles/tokens.css` (hoje `shared/ui/tokens.css`): todas as cores da interface agora vêm de variáveis semânticas (fundo, superfície, linha, texto, destaque, sucesso, alerta, erro), no lugar de 241 cores fixas.
 - Temas escuro, claro e alto contraste. Sem escolha explícita, o app segue o tema do Windows; a escolha fica salva no computador.
 - Ícones SVG (Lucide) na navegação, no lugar dos caracteres Unicode.
 - Fontes Inter e JetBrains Mono incluídas no pacote, sem depender de internet.
