@@ -359,7 +359,8 @@ class IntegrityService:
             metrics["comparable_records"] = counts["comparable_records"] if counts else None
             metrics["excluded_swl"] = counts["excluded_swl"] if counts else None
             metrics["unclassified_records"] = counts["unclassified_records"] if counts else None
-            metrics["presence_rate"] = counts["presence_rate"] if p in full and counts else None
+            metrics["comparison_ready"] = bool(p in full and counts and counts["matched"] is not None)
+            metrics["presence_rate"] = counts["presence_rate"] if metrics["comparison_ready"] else None
         cases = []
         for row in rows:
             refs = row["refs"]

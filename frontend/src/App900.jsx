@@ -2151,14 +2151,14 @@ function IntegrityPage() {
                   {m.unclassified_records > 0 && (
                     <span>Não classificáveis <b>{fmt(m.unclassified_records)}</b></span>
                   )}
-                  {m.loaded && (
+                  {m.comparison_ready && (
                     <span>Pareados <b>{fmt(m.matched)}</b></span>
                   )}
                   <span>
-                    Faltantes <b>{m.loaded ? fmt(m.missing) : '—'}</b>
+                    Faltantes <b>{m.comparison_ready ? fmt(m.missing) : '—'}</b>
                   </span>
                   <span>
-                    Extras <b>{m.loaded ? fmt(m.extra) : '—'}</b>
+                    Extras <b>{m.comparison_ready ? fmt(m.extra) : '—'}</b>
                   </span>
                   <span>
                     Diferenças <b>{fmt(m.different)}</b>

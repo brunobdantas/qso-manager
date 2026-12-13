@@ -131,8 +131,9 @@ export function duplicateIndexes(records){
   return dup
 }
 
+const snapshotLoaded=snap=>Array.isArray(snap?.records)&&Boolean(snap.updatedAt||snap.records.length)
 export function consolidate(datasets,activeSources=['QRZ','WRL','CLUBLOG','EQSL','HRDLOG']){
-  const available=activeSources.filter(s=>datasets[s]?.records?.length)
+  const available=activeSources.filter(s=>snapshotLoaded(datasets[s]))
   const refs=[]
   const qrz=datasets.QRZ?.records||[]
   for(let i=0;i<qrz.length;i++)refs.push({QRZ:i})
@@ -176,10 +177,10 @@ export function consolidate(datasets,activeSources=['QRZ','WRL','CLUBLOG','EQSL'
 export function sourceCounts(datasets, rows, activeSources){
   const result={}
   const refCount=rows.filter(row=>row.refs.QRZ!=null).length
-  const refLoaded=activeSources.includes('QRZ')&&Array.isArray(datasets.QRZ?.records)
+  const refLoaded=activeSources.includes('QRZ')&&snapshotLoaded(datasets.QRZ)
   for(const source of activeSources){
     const records=datasets[source]?.records
-    if(!Array.isArray(records))continue
+    if(!snapshotLoaded(datasets[source]))continue
     const present=new Set()
     let matched=0
     for(const row of rows){
