@@ -6,6 +6,9 @@ import {
   openCommandPalette,
 } from './components/CommandPalette.jsx'
 import { ConfirmHost } from './components/ConfirmHost.jsx'
+import { StatusBar } from './components/StatusBar.jsx'
+import { ToastHost } from './components/ToastHost.jsx'
+import { toast } from './lib/toast.js'
 import { QsoDrawer } from './components/QsoDrawer.jsx'
 import { ThemeToggle } from './components/ThemeToggle.jsx'
 import { Button, Notice } from './components/ui.jsx'
@@ -20,9 +23,12 @@ import { ReconcilePage } from './pages/ReconcilePage.jsx'
 import { QslPage } from './pages/QslPage.jsx'
 import { SourcesPage } from './pages/SourcesPage.jsx'
 import { ToolsPage } from './pages/ToolsPage.jsx'
+import { Skeleton, SkeletonRows } from './components/Skeleton.jsx'
 
 // 'integrity' is the Integridade tab of Conciliação; it keeps its own URL.
 const ROUTES = [...NAV.map(([id]) => id), 'integrity']
+// Global feedback goes to toasts; pages receive it as setGlobalMessage.
+const setMessage = (text) => toast(text)
 const navOf = (page) => (page === 'integrity' ? 'inbox' : page)
 
 export default function App900() {
@@ -35,7 +41,6 @@ export default function App900() {
       qsl: { summary: {} },
     }),
     [busy, setBusy] = useState(false),
-    [message, setMessage] = useState(''),
     [syncJob, setSyncJob] = useState(null),
     [indexing, setIndexing] = useState(true),
     [paletteQso, setPaletteQso] = useState(null)
@@ -267,23 +272,16 @@ export default function App900() {
         </Button>
       </header>
       <main className="u-main">
-        {message && (
-          <Notice tone={message.startsWith('Erro') ? 'error' : 'info'}>
-            {message}
-            <button
-              className="u-close"
-              onClick={() => setMessage('')}
-              aria-label="Fechar aviso"
-            >
-              ×
-            </button>
-          </Notice>
-        )}
         {!boot && (
-          <div className="u-loading-screen">
-            <div className="u-pulse">PU2BRU</div>
-            <h2>Montando seu workspace…</h2>
-            <p>Validando banco local, frontend e fontes.</p>
+          <div className="u-loading-screen" role="status">
+            <Skeleton width="38%" height={30} />
+            <Skeleton width="62%" />
+            <div className="u-skel-cards">
+              <Skeleton height={96} radius={12} />
+              <Skeleton height={96} radius={12} />
+              <Skeleton height={96} radius={12} />
+            </div>
+            <SkeletonRows rows={5} label="Montando seu workspace" />
           </div>
         )}
         {boot && (
@@ -341,6 +339,16 @@ export default function App900() {
             )}
           </>
         )}
+        {boot && (
+          <StatusBar
+            status={boot.status}
+            issues={boot.issues}
+            syncJob={syncJob}
+            busy={busy}
+            onSyncAll={syncAll}
+            navigate={nav}
+          />
+        )}
       </main>
       <CommandPalette
         nav={NAV}
@@ -352,6 +360,7 @@ export default function App900() {
         <QsoDrawer logicalId={paletteQso} onClose={() => setPaletteQso(null)} />
       )}
       <ConfirmHost />
+      <ToastHost />
       <nav className="u-bottom">
         {NAV.map(([id, label]) => (
           <button

@@ -2720,3 +2720,181 @@ select {
 .u-cmdk-trigger {
   font-size: 13px;
 }
+
+/* Barra de status, notificações e esqueletos (rumo à 2.0) */
+.u-main {
+  padding-bottom: 96px;
+}
+.u-statusbar {
+  position: fixed;
+  left: 236px;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 38px;
+  padding: 6px 18px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.u-statusbar-sources {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 14px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.u-statusbar-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+}
+.u-statusbar-source small {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.u-statusbar-job {
+  color: var(--accent);
+  font-weight: 600;
+}
+.u-statusbar-link,
+.u-statusbar-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.u-statusbar-link {
+  border-color: var(--warn);
+  color: var(--warn-text);
+  background: var(--warn-soft);
+}
+.u-statusbar-sync:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.u-toasts {
+  position: fixed;
+  right: 18px;
+  bottom: 52px;
+  z-index: 70;
+  display: grid;
+  gap: 8px;
+  width: min(380px, calc(100vw - 36px));
+}
+.u-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 12px 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+  animation: u-toast-in 0.18s ease-out;
+}
+.u-toast.error {
+  border-left-color: var(--bad);
+}
+.u-toast.error svg:first-child {
+  color: var(--bad);
+}
+.u-toast svg:first-child {
+  flex: none;
+  margin-top: 1px;
+  color: var(--accent);
+}
+.u-toast span {
+  flex: 1;
+}
+.u-toast button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 2px;
+}
+@keyframes u-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.u-skel {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--surface-2) 25%,
+    var(--fill) 50%,
+    var(--surface-2) 75%
+  );
+  background-size: 200% 100%;
+  animation: u-skel 1.2s ease-in-out infinite;
+}
+@keyframes u-skel {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .u-skel,
+  .u-toast {
+    animation: none;
+  }
+}
+.u-skel-rows {
+  display: grid;
+  gap: 4px;
+  padding: 8px 0;
+}
+.u-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.u-loading-screen {
+  min-height: 0;
+  display: grid;
+  place-content: stretch;
+  text-align: left;
+  gap: 14px;
+  padding-top: 10px;
+}
+.u-skel-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin: 10px 0;
+}
+@media (max-width: 820px) {
+  .u-statusbar {
+    display: none;
+  }
+  .u-toasts {
+    bottom: 84px;
+  }
+}
+.u-statusbar .u-muted,
+.u-rec-detail footer .u-muted {
+  font-size: 12px;
+}
