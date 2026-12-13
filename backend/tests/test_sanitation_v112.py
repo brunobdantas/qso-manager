@@ -143,3 +143,54 @@ def test_eqsl_outbox_swl_is_excluded_from_issues_and_integrity(tmp_path):
     assert eqsl_metrics["extra"] == 0
     assert all(item["call"] not in {"PY6091SWL", "F-12345"} for item in report["items"])
 
+
+
+def test_eqsl_flagged_outbox_presence_preserves_snapshot_indexes_and_no_false_qsl(tmp_path):
+    service = _service(tmp_path)
+    qr = [_qso("EA4IQ", "10:57:00", FREQ="21.076"),
+          _qso("EA5GMC", "18:31:00", FREQ="21.074")]
+    eq = [_qso("PY6091SWL", "14:00:00", APP_EQSL_SWL="Y"),
+          _qso("EA4IQ", "1057", FREQ="21.0760", APP_EQSL_SWL="Y", QSL_RCVD="Y"),
+          _qso("K9EXTRA", "16:00:00"),
+          _qso("K9SWL", "17:00:00", APP_EQSL_SWL="Y")]
+    service.snapshots.save("QRZ", qr, {"coverage": "API_FULL_SYNC"})
+    service.snapshots.save("EQSL", eq, {"coverage": "API_FULL_SYNC", "download_strategy": "OUTBOX_ADIF_FILE"})
+    QSOManagerWorkspace.invalidate_cache()
+    workspace = QSOManagerWorkspace(hub=service.hub)
+    rows, _ = workspace._cached()
+    by_call = {row["call"]: row for row in rows}
+    assert set(by_call) == {"EA4IQ", "EA5GMC", "K9EXTRA"}
+    assert by_call["EA4IQ"]["refs"]["EQSL"] == 1
+    assert by_call["EA4IQ"]["source_records"]["EQSL"]["record"]["APP_EQSL_SWL"] == "Y"
+    assert "EQSL" not in by_call["EA4IQ"]["missing_in"]
+    assert "EQSL" not in by_call["EA4IQ"]["confirmation_sources"]
+    assert by_call["K9EXTRA"]["refs"]["EQSL"] == 2
+    assert "EQSL" in by_call["EA5GMC"]["missing_in"]
+    assert service.snapshots.load("EQSL")["records"] == eq
+    comparison = service.hub.analysis()
+    pair = comparison["pairwise"]["EQSL"]
+    assert pair["summary"]["matched"] == 1
+    assert pair["summary"]["missing_in_b"] == 1
+    assert pair["summary"]["missing_in_a"] == 1
+    assert pair["missing_in_a"][0]["index"] == 2
+    assert comparison["qrz_stale_candidates"][0]["source_indexes"]["EQSL"] == 2
+    engine = IntegrityService(workspace=workspace, store=IntegrityStore(tmp_path))
+    report = engine.report(page_size=50)
+    counts = report["summary"]["providers"]["EQSL"]
+    assert (counts["matched"], counts["missing"], counts["extra"]) == (1, 1, 1)
+    assert not any(item["call"] == "EA4IQ" and item["kind"] == "MISSING" for item in report["items"])
+
+
+def test_eqsl_flagged_presence_never_consumes_an_ordinary_or_ambiguous_match():
+    from app.services.adif_comparison_service import ADIFComparisonService
+
+    cmp = ADIFComparisonService()
+    qr = cmp._normalize([_qso("EA4IQ", "10:57:00"), _qso("EA4IQ", "10:57:30")], "QRZ")
+    eq = cmp._normalize([_qso("EA4IQ", "10:57:00", APP_EQSL_SWL="Y")], "EQSL")
+    matched, missing, extra, _ = cmp._match_logbooks(qr, eq)
+    assert not matched and len(missing) == 2
+    assert not cmp._regular_logbook_rows(extra, set())
+    ordinary = cmp._normalize([_qso("EA4IQ", "10:57:00", APP_EQSL_SWL="Y"),
+                               _qso("EA4IQ", "10:57:30")], "EQSL")
+    matched, _, _, _ = cmp._match_logbooks(qr[:1], ordinary)
+    assert len(matched) == 1 and matched[0][1].index == 1

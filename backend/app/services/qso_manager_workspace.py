@@ -16,6 +16,7 @@ from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from ..adapters.cloud_logs import PROVIDERS, records_to_adif
+from ..adif.parser import is_swl_record
 from .cloud_hub_fast_service import CloudHubService
 from .fast_adif_comparison_service import FastADIFComparisonService
 from .source_scope_store import SourceScopeStore
@@ -133,6 +134,9 @@ class QSOManagerWorkspace:
             if index < 0 or index >= len(rows):
                 continue
             record = rows[index]
+            # OutBox presence is not proof of a bilateral confirmation.
+            if provider == "EQSL" and is_swl_record(record):
+                continue
             candidates = [
                 record.get("QSL_RCVD"), record.get("LOTW_QSL_RCVD"), record.get("EQSL_QSL_RCVD"),
                 record.get("APP_QRZLOG_QSL_RCVD"), record.get("APP_WRL_CONFIRMED"),
@@ -185,19 +189,10 @@ class QSOManagerWorkspace:
             provider for provider in active
             if self.hub.snapshots.summary(provider).get("downloaded_at") is not None
         ]
-        normalized = {}
-        for provider, rows in snapshots.items():
-            norm = self.comparator._normalize(rows, provider)
-            if provider == "EQSL":
-                from ..adif.parser import is_swl_record
-                norm = [q for q in norm if not is_swl_record(rows[q.index])]
-            normalized[provider] = norm
-
-        duplicate_refs = set()
-        for provider, qsos in normalized.items():
-            for group in self.comparator._probable_duplicates(qsos):
-                for index in group.get("indexes") or []:
-                    duplicate_refs.add((provider, index))
+        normalized = {
+            provider: self.comparator._normalize(rows, provider)
+            for provider, rows in snapshots.items()
+        }
 
         nodes: List[Dict[str, Any]] = []
         qrz_by_index: Dict[int, Dict[str, Any]] = {}
@@ -215,7 +210,7 @@ class QSOManagerWorkspace:
             provider_norm = normalized.get(provider) or []
             matched_indexes = set()
             if qrz_norm and provider_norm:
-                matched, _unmatched_qrz, unmatched_provider, _reviews = self.comparator._match(qrz_norm, provider_norm)
+                matched, _unmatched_qrz, unmatched_provider, _reviews = self.comparator._match_logbooks(qrz_norm, provider_norm)
                 for left, right, _evidence in matched:
                     node = qrz_by_index.get(left.index)
                     if node is not None:
@@ -225,6 +220,9 @@ class QSOManagerWorkspace:
             else:
                 remaining = provider_norm
 
+            # Exclude isolated SWL only after QRZ matching; preserve raw refs.
+            remaining = self.comparator._regular_logbook_rows(remaining, set())
+            normalized[provider] = self.comparator._regular_logbook_rows(provider_norm, matched_indexes)
             for q in remaining:
                 if q.index in matched_indexes:
                     continue
@@ -247,6 +245,12 @@ class QSOManagerWorkspace:
                     node = {"refs": {provider: q.index}, "representative": q}
                     nodes.append(node)
                     orphan_buckets[bucket_key].append(node)
+
+        duplicate_refs = set()
+        for provider, qsos in normalized.items():
+            for group in self.comparator._probable_duplicates(qsos):
+                for index in group.get("indexes") or []:
+                    duplicate_refs.add((provider, index))
 
         rows: List[Dict[str, Any]] = []
         bands, modes, countries = set(), set(), set()

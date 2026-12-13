@@ -63,3 +63,28 @@ test('QRZ STATUS count is extracted from all supported response shapes',()=>{
   assert.equal(qrzStatusCount({DATA:'QSOS=5284'}),5284)
   assert.equal(qrzStatusCount({DATA:'Total QSOs: 5284'}),5284)
 })
+
+test('eQSL flagged OutBox matches real QSOs but excludes isolated SWL, preserving indexes',()=>{
+  const a=q('EA4IQ','20261117','105700',{BAND:'15M',FREQ:'21.076'})
+  const datasets={QRZ:{records:[a,q('EA5GMC','20260614','183100')]},EQSL:{records:[
+    q('PY6091SWL','20261210','223800',{APP_EQSL_SWL:'Y'}),
+    {...a,TIME_ON:'1057',APP_EQSL_SWL:'Y'},
+    q('K9EXTRA','20261117','120000'),
+    q('K9SWL','20261117','120000',{APP_EQSL_SWL:'Y'}),
+  ]}}
+  const rows=consolidate(datasets,['QRZ','EQSL'])
+  assert.equal(rows.length,3)
+  assert.equal(rows.find(r=>r.call==='EA4IQ').refs.EQSL,1)
+  assert.equal(rows.find(r=>r.call==='K9EXTRA').refs.EQSL,2)
+  assert.deepEqual(rows.find(r=>r.call==='EA5GMC').missingIn,['EQSL'])
+})
+
+test('eQSL flagged rows cannot consume an ordinary or ambiguous match',()=>{
+  const a=q('EA4IQ','20261117','105700')
+  const flagged={...a,APP_EQSL_SWL:'Y'}
+  const ordinary={...a,TIME_ON:'105730'}
+  assert.equal(matchRecords([a,ordinary],[flagged],'QRZ','EQSL').matches.length,0)
+  const result=matchRecords([a],[flagged,ordinary],'QRZ','EQSL')
+  assert.equal(result.matches.length,1)
+  assert.equal(result.matches[0].r.index,1)
+})

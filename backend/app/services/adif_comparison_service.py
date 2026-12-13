@@ -11,7 +11,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from ..adif.parser import ADIFParser
+from ..adif.parser import ADIFParser, is_swl_record
 from ..models.models import CoverageType
 
 
@@ -81,10 +81,14 @@ class ADIFComparisonService:
     ) -> Dict[str, Any]:
         records_a, errors_a = ADIFParser().parse(content_a)
         records_b, errors_b = ADIFParser().parse(content_b)
-        a = self._normalize(records_a, "A")
-        b = self._normalize(records_b, "B")
+        a = self._normalize(records_a, source_a.strip().upper())
+        b = self._normalize(records_b, source_b.strip().upper())
 
-        matched, unmatched_a, unmatched_b, review_candidates = self._match(a, b)
+        matched, unmatched_a, unmatched_b, review_candidates = self._match_logbooks(a, b)
+        a = self._regular_logbook_rows(a, {left.index for left, _, _ in matched})
+        b = self._regular_logbook_rows(b, {right.index for _, right, _ in matched})
+        unmatched_a = self._regular_logbook_rows(unmatched_a, set())
+        unmatched_b = self._regular_logbook_rows(unmatched_b, set())
         duplicates_a = self._probable_duplicates(a)
         duplicates_b = self._probable_duplicates(b)
         duplicate_ids_a = {idx for group in duplicates_a for idx in group["indexes"]}
@@ -291,6 +295,81 @@ class ADIFComparisonService:
             "mode_generic_alias": psk_generic_alias,
             "score": round(score, 1),
         }
+
+    @staticmethod
+    def _regular_logbook_rows(rows: List[QSO], matched_indexes: set[int]) -> List[QSO]:
+        """Keep matched eQSL OutBox rows and exclude only isolated SWL reports.
+        
+        Never renumber rows: callers use indexes into the original snapshot.
+        """
+        return [
+            q for q in rows
+            if q.side != "EQSL" or q.index in matched_indexes or not is_swl_record(q.raw)
+        ]
+
+    def _match_logbooks(self, a: List[QSO], b: List[QSO]):
+        """Treat SWL-marked OutBox rows as presence, not independent QSL evidence.
+
+        Match normal OutBox records first. A flagged row can recover a missing
+        QRZ QSO only on a reciprocal unique same-minute identity, with compatible
+        frequency. This prevents a listener report or a second plausible QSO
+        from consuming an ordinary match. Raw records and indexes stay intact.
+        """
+        if not a or not b:
+            return self._match(a, b)
+        if a[0].side == "EQSL" and b[0].side == "QRZ":
+            matched, missing_b, missing_a, reviews = self._match_logbooks(b, a)
+            return self._swap_reviews(matched), missing_a, missing_b, self._swap_reviews(reviews)
+        if a[0].side != "QRZ" or b[0].side != "EQSL":
+            return self._match(a, b)
+
+        ordinary = [q for q in b if not is_swl_record(q.raw)]
+        flagged = [q for q in b if is_swl_record(q.raw)]
+        matched, missing_a, missing_b, reviews = self._match(a, ordinary)
+        if not flagged:
+            return matched, missing_a, missing_b, reviews
+
+        def minute_key(q: QSO):
+            if q.seconds is None or not q.band or not q.operating_mode:
+                return None
+            return (q.call, q.date, q.band, q.operating_mode, q.seconds // 60)
+
+        by_key = defaultdict(list)
+        for q in a:
+            key = minute_key(q)
+            if key is not None:
+                by_key[key].append(q)
+        edges = defaultdict(list)
+        reverse = defaultdict(list)
+        for right in flagged:
+            key = minute_key(right)
+            if key is None:
+                continue
+            for left in by_key.get(key, []):
+                evidence = self._candidate(left, right)
+                if evidence and evidence["kind"] == "auto":
+                    edges[right.index].append((left, evidence))
+                    reverse[left.index].append(right.index)
+
+        missing_ids = {q.index for q in missing_a}
+        recovered_a, recovered_b = set(), set()
+        for right in flagged:
+            candidates = edges[right.index]
+            if len(candidates) != 1:
+                continue
+            left, evidence = candidates[0]
+            if left.index not in missing_ids or len(reverse[left.index]) != 1:
+                continue
+            matched.append((left, right, {**evidence, "swl_outbox_presence": True}))
+            recovered_a.add(left.index)
+            recovered_b.add(right.index)
+
+        return (
+            matched,
+            [q for q in missing_a if q.index not in recovered_a],
+            missing_b + [q for q in flagged if q.index not in recovered_b],
+            reviews,
+        )
 
     def _match(self, a: List[QSO], b: List[QSO]) -> Tuple[List[Tuple[QSO, QSO, Dict[str, Any]]], List[QSO], List[QSO], List[Tuple[QSO, QSO, Dict[str, Any]]]]:
         auto: List[Tuple[Tuple[Any, ...], QSO, QSO, Dict[str, Any]]] = []

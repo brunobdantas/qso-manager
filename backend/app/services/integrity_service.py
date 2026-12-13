@@ -320,10 +320,13 @@ class IntegrityService:
         for p in full:
             records = self.workspace.hub.snapshots.load(p).get("records") or []
             norm = self.workspace.comparator._normalize(records, p)
-            if p == "EQSL":
-                from ..adif.parser import is_swl_record
-                norm = [q for q in norm if not is_swl_record(records[q.index])]
-            normalized_by_provider[p] = norm
+            matched_indexes = {
+                row["refs"][p] for row in rows
+                if "QRZ" in row["refs"] and p in row["refs"]
+            } if p == "EQSL" else set()
+            normalized_by_provider[p] = self.workspace.comparator._regular_logbook_rows(norm, matched_indexes)
+            # Keep every raw candidate for the nearby-publication guard even
+            # if an isolated SWL row is excluded from normal log metrics.
             by_key = defaultdict(list)
             for q in norm:
                 by_key[(q.call, q.date, q.band)].append(q)
