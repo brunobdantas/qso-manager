@@ -1,8 +1,8 @@
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { ToastHost } from '../ToastHost.jsx'
-import { relativeTime, toast, toneOf } from '../../lib/toast.js'
+import { ToastHost } from '../ToastHost.tsx'
+import { relativeTime, toast, toneOf } from '../../lib/toast.ts'
 
 afterEach(() => vi.useRealTimers())
 

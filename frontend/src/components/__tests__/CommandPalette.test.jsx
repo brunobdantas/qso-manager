@@ -7,7 +7,7 @@ import {
   isPaletteShortcut,
   matches,
   openCommandPalette,
-} from '../CommandPalette.jsx'
+} from '../CommandPalette.tsx'
 
 const NAV = [
   ['overview', 'Painel'],

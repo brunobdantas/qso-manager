@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { Badge, Button, Notice } from './ui.jsx'
-import { api } from '../lib/api.js'
-import { fmt } from '../lib/format.js'
-import { confirmAction } from '../lib/confirm.js'
+import { api } from '../lib/api.ts'
+import { fmt } from '../lib/format.ts'
+import { confirmAction } from '../lib/confirm.ts'
 
 export function BulkActionDialog({ ids, workspace, onClose, onDone }) {
   const [action, setAction] = useState('PUBLISH'),

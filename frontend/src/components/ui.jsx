@@ -1,5 +1,5 @@
 import React from 'react'
-import { cls } from '../lib/format.js'
+import { cls } from '../lib/format.ts'
 
 export const Button = React.forwardRef(function Button(
   { children, kind = 'primary', small = false, ...props },

@@ -50,6 +50,13 @@
 
 ## [Não lançado]
 
+### TypeScript no frontend
+
+- TypeScript gradual: `lib/` (API, formatação, rotas, temas, confirmações, notificações) e os componentes novos (barra de status, notificações, esqueletos, paleta Ctrl+K) agora são `.ts`/`.tsx` com `strict`; o restante continua em JavaScript e pode migrar aos poucos.
+- Tipos da API gerados do OpenAPI do FastAPI (`src/api/schema.d.ts`). `apiGet()` recusa em tempo de compilação um caminho ou parâmetro que o backend não tem.
+- Tipos de domínio (`src/types/domain.ts`) para fontes, pendências, linhas do log e jobs de sincronização.
+- CI: `npm run typecheck` e `npm run api:check`, que falha se os tipos da API ficarem desatualizados em relação ao backend.
+
 ### Integradores de QRZ e eQSL unificados
 
 - Um único adaptador por plataforma: `QRZCloudAdapter` (`adapters/qrz_cloud.py`) e `EQSLCloudAdapter` (`adapters/eqsl_cloud.py`) reúnem o código das versões antiga e reforçada, que antes conviviam como classe base e subclasse.

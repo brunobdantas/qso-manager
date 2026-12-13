@@ -1,6 +1,6 @@
 import React from 'react'
 import { Notice } from './ui.jsx'
-import { fmt } from '../lib/format.js'
+import { fmt } from '../lib/format.ts'
 
 export function SyncProgress({ job }) {
   if (!job) return null

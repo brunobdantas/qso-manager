@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App900 from './App900.jsx'
-import { NAV } from './lib/constants.js'
+import { NAV } from './lib/constants.ts'
 
 function stubBackend() {
   const fetch = vi.fn((path) => {

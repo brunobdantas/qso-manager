@@ -23,12 +23,14 @@ cd frontend
 npm ci
 npm run lint
 npm run format:check
+npm run typecheck
+npm run api:check  # requer PYTHON com backend/requirements.txt
 npm test
 npm run build
 npm run test:e2e   # sobe o backend local com dados vazios; requer Python com backend/requirements.txt
 ```
 
-O código do desktop fica em `frontend/src`: `lib/` para API e utilitários, `components/` para componentes reutilizáveis e `pages/` para cada área da navegação. Use `PYTHON` para apontar o interpretador do backend e `PLAYWRIGHT_CHROME_CHANNEL=chrome` para usar um Chrome já instalado.
+O código do desktop fica em `frontend/src`: `lib/` para API e utilitários, `components/` para componentes reutilizáveis e `pages/` para cada área da navegação. Código novo do frontend vai em TypeScript (`.ts`/`.tsx`, com `strict`); os tipos de domínio ficam em `src/types/domain.ts`. Ao mudar uma rota ou parâmetro do backend, rode `npm run api:types` e faça commit de `src/api/` (o CI confere). Use `PYTHON` para apontar o interpretador do backend e `PLAYWRIGHT_CHROME_CHANNEL=chrome` para usar um Chrome já instalado.
 
 For the backend:
 

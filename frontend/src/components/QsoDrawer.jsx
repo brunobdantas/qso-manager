@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { Badge, Notice } from './ui.jsx'
-import { api } from '../lib/api.js'
-import { short } from '../lib/format.js'
-import { Skeleton, SkeletonRows } from './Skeleton.jsx'
+import { api } from '../lib/api.ts'
+import { short } from '../lib/format.ts'
+import { Skeleton, SkeletonRows } from './Skeleton.tsx'
 
 export function QsoDrawer({ logicalId, onClose }) {
   const [data, setData] = useState(null),

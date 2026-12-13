@@ -2,7 +2,7 @@ import React from 'react'
 import { ArrowRight, RefreshCw } from 'lucide-react'
 import { SyncProgress } from '../components/SyncProgress.jsx'
 import { Button, Empty } from '../components/ui.jsx'
-import { dt, fmt, sourceCountLabel } from '../lib/format.js'
+import { dt, fmt, sourceCountLabel } from '../lib/format.ts'
 
 const ISSUE_LABELS = {
   MISSING: ['Faltante', 'accent'],

@@ -1,24 +1,38 @@
 // Transient notifications. Any module can call toast(); the ToastHost mounted
 // once in the app shell renders them in an aria-live region.
 
-let listener = null
+export type ToastTone = 'info' | 'error'
+
+export interface ToastItem {
+  id: number
+  message: string
+  tone: ToastTone
+  duration: number
+}
+
+type Listener = (item: ToastItem) => void
+
+let listener: Listener | null = null
 let nextId = 1
 
-export function setToastListener(fn) {
+export function setToastListener(fn: Listener): () => void {
   listener = fn
   return () => {
     if (listener === fn) listener = null
   }
 }
 
-export function toneOf(message) {
+export function toneOf(message: unknown): ToastTone {
   return /^erro\b/i.test(String(message).trim()) ? 'error' : 'info'
 }
 
-export function toast(message, options = {}) {
+export function toast(
+  message: unknown,
+  options: { tone?: ToastTone; duration?: number } = {},
+): number | null {
   if (!message) return null
   const tone = options.tone || toneOf(message)
-  const item = {
+  const item: ToastItem = {
     id: nextId++,
     message: String(message),
     tone,
@@ -31,7 +45,10 @@ export function toast(message, options = {}) {
 }
 
 // Relative time in Portuguese for "last updated" labels.
-export function relativeTime(value, now = Date.now()) {
+export function relativeTime(
+  value?: string | number | Date | null,
+  now: number = Date.now(),
+): string {
   if (!value) return 'nunca'
   const then = new Date(value).getTime()
   if (Number.isNaN(then)) return 'nunca'

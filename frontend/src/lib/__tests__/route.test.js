@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import { readRoute, useHashRoute } from '../route.js'
+import { readRoute, useHashRoute } from '../route.ts'
 
 const ROUTES = ['overview', 'log', 'sources']
 

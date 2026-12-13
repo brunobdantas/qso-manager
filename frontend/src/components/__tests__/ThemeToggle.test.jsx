@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ThemeToggle } from '../ThemeToggle.jsx'
-import { applyTheme, getTheme, nextTheme } from '../../lib/theme.js'
+import { applyTheme, getTheme, nextTheme } from '../../lib/theme.ts'
 
 describe('themes', () => {
   beforeEach(() => {

@@ -1,12 +1,17 @@
-import React from 'react'
-
 // Placeholder shapes shown while data loads, instead of blank screens.
+interface SkeletonProps {
+  width?: number | string
+  height?: number | string
+  radius?: number | string
+  className?: string
+}
+
 export function Skeleton({
   width = '100%',
   height = 14,
   radius,
   className = '',
-}) {
+}: SkeletonProps) {
   return (
     <span
       className={'u-skel ' + className}
@@ -16,7 +21,13 @@ export function Skeleton({
   )
 }
 
-export function SkeletonRows({ rows = 6, label = 'Carregando…' }) {
+export function SkeletonRows({
+  rows = 6,
+  label = 'Carregando…',
+}: {
+  rows?: number
+  label?: string
+}) {
   return (
     <div className="u-skel-rows" role="status" aria-label={label}>
       {Array.from({ length: rows }, (_, i) => (

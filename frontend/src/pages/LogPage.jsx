@@ -5,9 +5,9 @@ import { Download, PencilLine, Search } from 'lucide-react'
 import { BulkActionDialog } from '../components/BulkActionDialog.jsx'
 import { QsoDrawer } from '../components/QsoDrawer.jsx'
 import { Button, Empty, Notice } from '../components/ui.jsx'
-import { api, downloadBlob } from '../lib/api.js'
-import { fmt, short } from '../lib/format.js'
-import { SkeletonRows } from '../components/Skeleton.jsx'
+import { api, downloadBlob } from '../lib/api.ts'
+import { fmt, short } from '../lib/format.ts'
+import { SkeletonRows } from '../components/Skeleton.tsx'
 
 const PAGE_SIZE = 200
 const ROW_HEIGHT = 52
