@@ -28,6 +28,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Caches Gradle dependencies between runs so each build does not
+      # download everything again from Maven Central (which answers 429).
+      - uses: gradle/actions/setup-gradle@v4
+
       - name: Verify preinstalled Android SDK
         shell: bash
         run: |
