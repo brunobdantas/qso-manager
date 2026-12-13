@@ -9,6 +9,8 @@ export default defineConfig({
     proxy: {
       '/api': 'http://127.0.0.1:8000',
     },
+    // Design tokens live in ../shared/ui, shared with the mobile app.
+    fs: { allow: ['..'] },
   },
   build: {
     outDir: 'dist',
