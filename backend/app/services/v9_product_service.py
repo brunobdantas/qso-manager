@@ -273,14 +273,16 @@ class V9ProductService(V8OnlineService):
 
     def diagnostics(self) -> Dict[str, Any]:
         status = self.status()
+        workspace = self._workspace().options()
         return {
             "version": self.VERSION,
-            "workspace": self._workspace().options(),
+            "workspace": workspace,
             "sources": [
                 {
                     "provider": row["provider"],
                     "configured": row["configured"],
                     "records": (row.get("snapshot") or {}).get("records", 0),
+                    "comparison_counts": workspace.get("source_counts", {}).get(row["provider"]),
                     "updated_at": (row.get("snapshot") or {}).get("downloaded_at"),
                     "kind": row.get("source_kind"),
                 }

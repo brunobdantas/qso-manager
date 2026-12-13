@@ -475,6 +475,20 @@ function QsoDrawer({ logicalId, onClose }) {
   )
 }
 
+// The raw snapshot count includes listener reports and unindexable rows.
+// Operational counts come from the exact consolidated workspace, never
+// from subtracting the number of SWL flags.
+function sourceCountLabel(p, counts) {
+  if (!counts) return `${fmt(p.snapshot?.records)} registros brutos`
+  const excluded = counts.excluded_swl
+    ? ` · ${fmt(counts.excluded_swl)} SWL fora da comparação`
+    : ''
+  const other = counts.unclassified_records
+    ? ` · ${fmt(counts.unclassified_records)} não classificáveis`
+    : ''
+  return `${fmt(counts.comparable_records)} QSOs comparáveis${excluded}${other}`
+}
+
 function Overview({ boot, navigate, syncAll, busy, syncJob }) {
   const summary = boot?.dashboard?.summary || {},
     counts = boot?.issues?.counts || {},
@@ -581,7 +595,7 @@ function Overview({ boot, navigate, syncAll, busy, syncJob }) {
                     {p.participates === false
                       ? 'fora do escopo'
                       : p.configured
-                        ? `${fmt(p.snapshot?.records)} registros`
+                        ? sourceCountLabel(p, boot?.workspace?.source_counts?.[p.provider])
                         : 'não configurado'}
                   </small>
                 </span>
@@ -1545,6 +1559,7 @@ function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
 }
 function SourcesPage({
   status,
+  workspace,
   onChanged,
   setGlobalMessage,
   onSyncAll,
@@ -1685,8 +1700,28 @@ function SourcesPage({
             action={<span className={'u-dot ' + (p.configured ? 'ok' : '')} />}
           >
             <div className="u-source-number">
-              <b>{fmt(p.snapshot?.records)}</b>
-              <span>registros conhecidos</span>
+              <b>{fmt(workspace?.source_counts?.[p.provider]?.comparable_records ?? p.snapshot?.records)}</b>
+              <span>{workspace?.source_counts?.[p.provider] ? 'QSOs comparáveis' : 'registros brutos'}</span>
+              {workspace?.source_counts?.[p.provider] && (
+                <>
+                  <small>
+                    {fmt(workspace.source_counts[p.provider].raw_records)} registros brutos
+                    {workspace.source_counts[p.provider].excluded_swl > 0 && (
+                      <> · {fmt(workspace.source_counts[p.provider].excluded_swl)} SWL fora da comparação</>
+                    )}
+                    {workspace.source_counts[p.provider].unclassified_records > 0 && (
+                      <> · {fmt(workspace.source_counts[p.provider].unclassified_records)} não classificáveis</>
+                    )}
+                  </small>
+                  {workspace.source_counts[p.provider].matched != null && (
+                    <small>
+                      {fmt(workspace.source_counts[p.provider].matched)} pareados com QRZ ·{' '}
+                      {fmt(workspace.source_counts[p.provider].missing)} faltantes ·{' '}
+                      {fmt(workspace.source_counts[p.provider].extra)} extras
+                    </small>
+                  )}
+                </>
+              )}
               <small>Atualizado: {dt(p.snapshot?.downloaded_at)}</small>
             </div>
             <div className="u-source-tags">
@@ -2105,13 +2140,25 @@ function IntegrityPage() {
               >
                 <div className="u-integrity-stats">
                   <span>
-                    Registros <b>{fmt(m.records)}</b>
+                    {m.comparable_records == null ? 'Registros brutos' : 'QSOs comparáveis'} <b>{fmt(m.comparable_records ?? m.records)}</b>
+                  </span>
+                  {m.comparable_records != null && (
+                    <span>Brutos <b>{fmt(m.raw_records)}</b></span>
+                  )}
+                  {m.excluded_swl > 0 && (
+                    <span>SWL fora da comparação <b>{fmt(m.excluded_swl)}</b></span>
+                  )}
+                  {m.unclassified_records > 0 && (
+                    <span>Não classificáveis <b>{fmt(m.unclassified_records)}</b></span>
+                  )}
+                  {m.loaded && (
+                    <span>Pareados <b>{fmt(m.matched)}</b></span>
+                  )}
+                  <span>
+                    Faltantes <b>{m.loaded ? fmt(m.missing) : '—'}</b>
                   </span>
                   <span>
-                    Faltantes <b>{fmt(m.missing)}</b>
-                  </span>
-                  <span>
-                    Extras <b>{fmt(m.extra)}</b>
+                    Extras <b>{m.loaded ? fmt(m.extra) : '—'}</b>
                   </span>
                   <span>
                     Diferenças <b>{fmt(m.different)}</b>
@@ -3349,7 +3396,7 @@ function ToolsPage({ workspace, status, setGlobalMessage }) {
                       <b>{p.label}</b>
                       <small>
                         {p.participates === false ? 'fora do escopo · ' : ''}
-                        {fmt(p.snapshot?.records)} registros ·{' '}
+                        {sourceCountLabel(p, workspace?.source_counts?.[p.provider])} ·{' '}
                         {dt(p.snapshot?.downloaded_at)}
                       </small>
                     </span>
@@ -3701,6 +3748,7 @@ export default function App900() {
             {page === 'sources' && (
               <SourcesPage
                 status={boot.status}
+                workspace={boot.workspace}
                 onChanged={refresh}
                 setGlobalMessage={setMessage}
                 onSyncAll={syncAll}

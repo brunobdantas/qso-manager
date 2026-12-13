@@ -194,6 +194,8 @@ class QSOManagerWorkspace:
             for provider, rows in snapshots.items()
         }
 
+        # Keep raw and normalized counts before the SWL presence policy runs.
+        normalized_counts = {p: len(qsos) for p, qsos in normalized.items()}
         nodes: List[Dict[str, Any]] = []
         qrz_by_index: Dict[int, Dict[str, Any]] = {}
         qrz_norm = normalized.get("QRZ") or []
@@ -330,7 +332,44 @@ class QSOManagerWorkspace:
                 countries.add(country)
 
         rows.sort(key=lambda row: (row.get("date") or "", row.get("time") or "", row.get("call") or ""), reverse=True)
+        # Count the same provider references used by the Log filters.
+        # Never infer differences by subtracting raw provider totals.
+        present_counts = defaultdict(int)
+        paired_counts = defaultdict(int)
+        reference_count = 0
+        for row in rows:
+            has_reference = "QRZ" in row["refs"]
+            reference_count += int(has_reference)
+            for provider in row["refs"]:
+                present_counts[provider] += 1
+                paired_counts[provider] += int(has_reference)
+
+        source_counts = {}
+        for provider in available:
+            raw = len(snapshots[provider])
+            comparable = present_counts[provider]
+            excluded_swl = (
+                normalized_counts[provider] - len(normalized[provider])
+                if provider == "EQSL" else 0
+            )
+            # Invalid/unindexable rows are not quietly counted as SWL.
+            unclassified = raw - comparable - excluded_swl
+            can_compare = provider != "QRZ" and "QRZ" in available
+            matched = paired_counts[provider] if can_compare else None
+            source_counts[provider] = {
+                "raw_records": raw,
+                "comparable_records": comparable,
+                "excluded_swl": excluded_swl,
+                "unclassified_records": unclassified,
+                "matched": matched,
+                "missing": reference_count - matched if can_compare else None,
+                "extra": comparable - matched if can_compare else None,
+                "presence_rate": round(100 * matched / reference_count, 4)
+                    if can_compare and reference_count else None,
+            }
+
         options = {
+            "source_counts": source_counts,
             "providers": list(active),
             "available_providers": available,
             "bands": sorted(bands),

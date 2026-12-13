@@ -26,7 +26,7 @@ class BootstrapCache:
         self.path: Path = snapshots.root / "bootstrap-analysis.v1.json.gz"
 
     def signature(self) -> list[list[Any]]:
-        signatures: list[list[Any]] = [["APP_VERSION", __version__, None]]
+        signatures: list[list[Any]] = [["APP_VERSION", __version__, None], ["COUNTER_SCHEMA", 2, None]]
         scope_signature = SourceScopeStore(root=self.snapshots.root.parent).signature()
         signatures.append(["SOURCE_SCOPES", scope_signature[0], scope_signature[1]])
         for provider in self.PROVIDERS:

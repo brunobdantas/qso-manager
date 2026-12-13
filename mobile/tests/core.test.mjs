@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseAdif, recordToAdif, matchRecords, consolidate, buildQsl, hrdlogPlan } from '../src/core.js'
+import { parseAdif, recordToAdif, matchRecords, consolidate, buildQsl, hrdlogPlan, sourceCounts } from '../src/core.js'
 import { normalizeQRZKey, qrzStatusCount } from '../src/providers.js'
 
 const q=(call,date,time,extra={})=>({CALL:call,QSO_DATE:date,TIME_ON:time,BAND:'20M',MODE:'FT8',FREQ:'14.074',...extra})
@@ -87,4 +87,12 @@ test('eQSL flagged rows cannot consume an ordinary or ambiguous match',()=>{
   const result=matchRecords([a],[flagged,ordinary],'QRZ','EQSL')
   assert.equal(result.matches.length,1)
   assert.equal(result.matches[0].r.index,1)
+})
+
+test('source counters explain one isolated SWL without a presence discrepancy',()=>{
+  const a=q('EA4IQ','20261117','105700'),b=q('EA5GMC','20260614','183100')
+  const datasets={QRZ:{records:[a,b]},EQSL:{records:[{...a,APP_EQSL_SWL:'Y'},b,q('PY6091SWL','20261210','223800')]}}
+  const sources=['QRZ','EQSL']
+  const counts=sourceCounts(datasets,consolidate(datasets,sources),sources).EQSL
+  assert.deepEqual(counts,{raw_records:3,comparable_records:2,excluded_swl:1,unclassified_records:0,matched:2,missing:0,extra:0,presence_rate:100})
 })

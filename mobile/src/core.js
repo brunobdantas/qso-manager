@@ -172,6 +172,31 @@ export function consolidate(datasets,activeSources=['QRZ','WRL','CLUBLOG','EQSL'
   rows.sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time))
   return rows
 }
+// Count from the actual consolidated row refs, retaining the raw count.
+export function sourceCounts(datasets, rows, activeSources){
+  const result={}
+  const refCount=rows.filter(row=>row.refs.QRZ!=null).length
+  const refLoaded=activeSources.includes('QRZ')&&Array.isArray(datasets.QRZ?.records)
+  for(const source of activeSources){
+    const records=datasets[source]?.records
+    if(!Array.isArray(records))continue
+    const present=new Set()
+    let matched=0
+    for(const row of rows){
+      if(row.refs[source]==null)continue
+      present.add(row.refs[source])
+      if(row.refs.QRZ!=null)matched++
+    }
+    const excludedSwl=source==='EQSL'?records.reduce((n,r,i)=>n+Number(!present.has(i)&&isSwlRecord(r)),0):0
+    const canCompare=source!=='QRZ'&&refLoaded
+    result[source]={raw_records:records.length,comparable_records:present.size,
+      excluded_swl:excludedSwl,unclassified_records:records.length-present.size-excludedSwl,
+      matched:canCompare?matched:null,missing:canCompare?refCount-matched:null,
+      extra:canCompare?present.size-matched:null,
+      presence_rate:canCompare&&refCount?Math.round(matched/refCount*1000000)/10000:null}
+  }
+  return result
+}
 function matchEvidence(qrzRecords,evidenceRecords){
   const m=matchRecords(qrzRecords,evidenceRecords,'QRZ','QSL')
   return m.matches

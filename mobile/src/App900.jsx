@@ -16,6 +16,7 @@ import {
   hrdlogPlan,
   recordToAdif,
   matchRecords,
+  sourceCounts,
 } from './core.js'
 import {
   fetchQRZ,
@@ -428,7 +429,7 @@ export default function App900() {
       datasets.LOTW?.records || [],
     )
     const issues = buildIssues(rows, qsls)
-    return { rows, qsls, issues }
+    return { rows, qsls, issues, sourceCounts: sourceCounts(datasets, rows, LOGS) }
   }, [datasets])
   const counts = useMemo(
     () =>
@@ -758,7 +759,7 @@ export default function App900() {
                     <i>{SHORT[p]}</i>
                     <small>
                       {datasets[p]?.records?.length
-                        ? fmt(datasets[p].records.length)
+                        ? fmt(model.sourceCounts[p]?.comparable_records ?? datasets[p].records.length)
                         : '—'}
                     </small>
                   </button>
@@ -973,8 +974,20 @@ export default function App900() {
                         <h3>{LABELS[p]}</h3>
                         <p>
                           {on ? 'Ativo' : 'Não configurado'} ·{' '}
-                          {fmt(snap.records?.length)} registros
+                          {fmt(model.sourceCounts[p]?.comparable_records ?? snap.records?.length)} {model.sourceCounts[p] ? 'QSOs comparáveis' : 'registros brutos'}
                         </p>
+                        {model.sourceCounts[p] && (
+                          <small>
+                            {fmt(model.sourceCounts[p].raw_records)} registros brutos
+                            {model.sourceCounts[p].excluded_swl > 0 && ` · ${fmt(model.sourceCounts[p].excluded_swl)} SWL fora da comparação`}
+                            {model.sourceCounts[p].unclassified_records > 0 && ` · ${fmt(model.sourceCounts[p].unclassified_records)} não classificáveis`}
+                          </small>
+                        )}
+                        {model.sourceCounts[p]?.matched != null && (
+                          <small>
+                            {fmt(model.sourceCounts[p].matched)} pareados · {fmt(model.sourceCounts[p].missing)} faltantes · {fmt(model.sourceCounts[p].extra)} extras
+                          </small>
+                        )}
                         <small>Atualizado: {when(snap.updatedAt)}</small>
                       </div>
                       <em>{manual ? '' : '›'}</em>
