@@ -5,9 +5,14 @@
 [![Integrations](https://github.com/brunobdantas/qso-manager/actions/workflows/release3-integrations.yml/badge.svg)](https://github.com/brunobdantas/qso-manager/actions/workflows/release3-integrations.yml)
 [![Windows](https://github.com/brunobdantas/qso-manager/actions/workflows/release4-windows-installer.yml/badge.svg)](https://github.com/brunobdantas/qso-manager/actions/workflows/release4-windows-installer.yml)
 
-**PU2BRU QSO Manager v2.0.1** é um gerenciador local-first para radioamadorismo que consolida, compara e reconcilia QSOs entre múltiplos logbooks, com foco em integridade de dados e escritas remotas auditáveis.
+**PU2BRU QSO Manager v2.0.2** é um gerenciador local-first para radioamadorismo que consolida, compara e reconcilia QSOs entre múltiplos logbooks, com foco em integridade de dados e escritas remotas auditáveis.
 
-> **Status:** Windows 11 é o alvo de produção da v2.0.1. O aplicativo Android é um companion em preview e não executa as rotinas remotas de CRUD.
+> **Status:** Windows 11 é o alvo de produção da v2.0.2. O aplicativo Android é um companion em preview e não executa as rotinas remotas de CRUD.
+
+## Correção v2.0.2 — download do WRL
+
+- Cada atualização baixa o logbook inteiro do World Radio League, em fatias iguais e em paralelo.
+- Leituras no limite da API (120 por minuto, 100 QSOs por página), sem pausas por excesso de requisições.
 
 ## Correção v2.0.1 — Master ADIF para UltimateAAC
 

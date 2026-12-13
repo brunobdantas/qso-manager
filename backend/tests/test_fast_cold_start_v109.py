@@ -66,37 +66,24 @@ def test_full_wrl_adif_can_be_imported_and_preserves_previous_on_error(tmp_path)
     assert service.snapshots.summary("WRL")["records"] == 1
 
 
-def test_wrl_pagination_negotiation_falls_back_to_100():
-    queries = []
-    def handler(request):
-        limit = request.url.params.get("limit")
-        queries.append(limit)
-        if limit == "250":
-            return httpx.Response(422, json={"error": {"message": "page size too large"}})
-        return httpx.Response(200, json={"data": [{
-            "id": "one", "call": "K1ABC", "timestamp": "2026-11-09T12:00:00Z", "band": "15m", "mode": "FT8"
-        }], "meta": {"nextCursor": None}})
-    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        with WRLCloudAdapter({"api_key": "fake"}, client=client) as adapter:
-            result = adapter.fetch_all()
-    assert queries == ["250", "100"]
-    assert result["metadata"]["page_size_requested"] == 100
-    assert result["records"][0]["CALL"] == "K1ABC"
-
-
-def test_wrl_can_request_250_when_supported():
+def test_wrl_requests_api_maximum_page_size_without_probe():
     observed = []
     def handler(request):
         observed.append(request.url.params.get("limit"))
-        return httpx.Response(200, json={"data": [], "meta": {}})
+        return httpx.Response(200, json={"data": [{
+            "id": "one", "call": "K1ABC", "timestamp": "2026-11-09T12:00:00Z", "band": "15m", "mode": "FT8"
+        }], "meta": {"nextCursor": None, "count": 1, "limit": 100}})
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         with WRLCloudAdapter({"api_key": "fake"}, client=client) as adapter:
             result = adapter.fetch_all()
-    assert observed == ["250"]
-    assert result["metadata"]["page_size_requested"] == 250
+    assert observed == ["100"]
+    assert result["metadata"]["page_size_requested"] == 100
+    assert result["metadata"]["last_full_sync_at"]
+    assert result["records"][0]["CALL"] == "K1ABC"
 
 
-def test_wrl_incremental_stops_early_and_preserves_older_records():
+def test_wrl_incremental_stops_early_and_preserves_older_records(monkeypatch):
+    monkeypatch.setattr(WRLCloudAdapter, "FULL_ON_EVERY_SYNC", False)
     pages_requested = []
 
     def make_contact(idx: int, stamp: str):

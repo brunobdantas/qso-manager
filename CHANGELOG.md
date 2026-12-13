@@ -48,6 +48,16 @@
 
 # Changelog
 
+## [2.0.2] - 2026-12-13
+
+### Download completo do World Radio League mais rápido
+
+- Cada "Atualizar" baixa o logbook inteiro do WRL, para trazer edições e exclusões feitas no site (a API não informa o que mudou).
+- O download é dividido em fatias com a mesma quantidade de QSOs, calculadas pelas datas do último download, e as fatias são baixadas em paralelo. Assim nenhuma parte longa fica sendo paginada sozinha no fim.
+- As leituras usam o limite de 120 por minuto da API inteiro, guiadas pelos cabeçalhos `X-RateLimit-*`, e param logo antes de estourar. O download não toma mais as pausas do erro 429. Sem esses cabeçalhos, o ritmo fica em 115 leituras por minuto.
+- Páginas de 100 QSOs direto (o máximo da API), sem a tentativa de 250 que o WRL sempre recusava.
+- Corrigido no modo incremental (não usado pelo botão Atualizar): a quantidade de QSOs da página (`meta.count`) era tratada como total do logbook, e uma data de QSO no futuro escondia os QSOs novos.
+
 ## [2.0.1] - 2026-12-13
 
 ### Master ADIF para o UltimateAAC
