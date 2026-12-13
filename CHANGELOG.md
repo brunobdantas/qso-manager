@@ -50,6 +50,15 @@
 
 ## [Não lançado]
 
+### Design system e temas (modernização, fase 1)
+
+- Tokens de design em `frontend/src/styles/tokens.css`: todas as cores da interface agora vêm de variáveis semânticas (fundo, superfície, linha, texto, destaque, sucesso, alerta, erro), no lugar de 241 cores fixas.
+- Temas escuro, claro e alto contraste. Sem escolha explícita, o app segue o tema do Windows; a escolha fica salva no computador.
+- Ícones SVG (Lucide) na navegação, no lugar dos caracteres Unicode.
+- Fontes Inter e JetBrains Mono incluídas no pacote, sem depender de internet.
+- Diálogo de confirmação acessível no lugar dos 8 `window.confirm`: título, texto completo, foco no botão de confirmação, Esc cancela e o foco volta ao ponto de origem. A confirmação digitada `EXCLUIR` para exclusões remotas continua igual.
+- Foco visível em todos os controles e respeito a `prefers-reduced-motion`.
+
 ### Fundação do frontend desktop (modernização, fase 0)
 
 - `App900.jsx` (3.787 linhas) dividido em módulos: `lib/` (API, formatação, constantes, versão), `components/` e `pages/`. Nenhuma mudança visual ou de comportamento: capturas de tela de todas as áreas são idênticas pixel a pixel às da v1.1.3.

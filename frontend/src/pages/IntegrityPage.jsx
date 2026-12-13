@@ -9,6 +9,7 @@ import {
 } from '../components/ui.jsx'
 import { api } from '../lib/api.js'
 import { dt, fmt } from '../lib/format.js'
+import { confirmAction } from '../lib/confirm.js'
 
 export function IntegrityPage() {
   const [tab, setTab] = useState('cases'),
@@ -124,13 +125,16 @@ export function IntegrityPage() {
   async function apply() {
     if (!plan || !chosen.size || reason.trim().length < 5) return
     if (
-      !window.confirm(
-        'CONFIRMAR inclusão de ' +
+      !(await confirmAction({
+        title: 'Incluir QSOs no logbook remoto',
+        confirmLabel: 'Confirmar inclusão',
+        message:
+          'CONFIRMAR inclusão de ' +
           chosen.size +
           ' QSO(s) em ' +
           plan.target +
           '? Isso modifica o logbook remoto. Nenhum registro será excluído.',
-      )
+      }))
     )
       return
     setBusy('apply')

@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from 'react'
+import { NavIcon, RefreshIcon } from './components/icons.jsx'
+import { ConfirmHost } from './components/ConfirmHost.jsx'
+import { ThemeToggle } from './components/ThemeToggle.jsx'
 import { Button, Notice } from './components/ui.jsx'
 import { api } from './lib/api.js'
 import { NAV } from './lib/constants.js'
@@ -183,13 +186,15 @@ export default function App900() {
           </span>
         </div>
         <nav>
-          {NAV.map(([id, label, icon]) => (
+          {NAV.map(([id, label]) => (
             <button
               key={id}
               className={page === id ? 'active' : ''}
               onClick={() => nav(id)}
             >
-              <i>{icon}</i>
+              <i>
+                <NavIcon id={id} />
+              </i>
               <span>{label}</span>
               {id === 'inbox' && boot?.issues?.total > 0 && (
                 <em>{boot.issues.total > 99 ? '99+' : boot.issues.total}</em>
@@ -197,6 +202,7 @@ export default function App900() {
             </button>
           ))}
         </nav>
+        <ThemeToggle />
         <div className="u-sidebar-foot">
           <span className={boot ? 'ok' : ''} />
           <div>
@@ -214,15 +220,24 @@ export default function App900() {
           <b>QSO Manager</b>
           <small>PU2BRU · v{VERSION}</small>
         </div>
-        <Button small disabled={busy} onClick={syncAll}>
-          ↻
+        <Button
+          small
+          disabled={busy}
+          onClick={syncAll}
+          aria-label="Atualizar todas as fontes"
+        >
+          <RefreshIcon />
         </Button>
       </header>
       <main className="u-main">
         {message && (
           <Notice tone={message.startsWith('Erro') ? 'error' : 'info'}>
             {message}
-            <button className="u-close" onClick={() => setMessage('')}>
+            <button
+              className="u-close"
+              onClick={() => setMessage('')}
+              aria-label="Fechar aviso"
+            >
               ×
             </button>
           </Notice>
@@ -286,14 +301,17 @@ export default function App900() {
           </>
         )}
       </main>
+      <ConfirmHost />
       <nav className="u-bottom">
-        {NAV.map(([id, label, icon]) => (
+        {NAV.map(([id, label]) => (
           <button
             key={id}
             className={page === id ? 'active' : ''}
             onClick={() => nav(id)}
           >
-            <i>{icon}</i>
+            <i>
+              <NavIcon id={id} />
+            </i>
             <span>{label}</span>
             {id === 'inbox' && boot?.issues?.total > 0 && (
               <em>{boot.issues.total > 99 ? '99+' : boot.issues.total}</em>

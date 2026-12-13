@@ -1,18 +1,20 @@
 import React from 'react'
 import { cls } from '../lib/format.js'
 
-export function Button({
-  children,
-  kind = 'primary',
-  small = false,
-  ...props
-}) {
+export const Button = React.forwardRef(function Button(
+  { children, kind = 'primary', small = false, ...props },
+  ref,
+) {
   return (
-    <button className={cls('u-btn', 'u-' + kind, small && 'small')} {...props}>
+    <button
+      ref={ref}
+      className={cls('u-btn', 'u-' + kind, small && 'small')}
+      {...props}
+    >
       {children}
     </button>
   )
-}
+})
 
 export function Badge({ children, tone = 'neutral' }) {
   return <span className={'u-badge ' + tone}>{children}</span>

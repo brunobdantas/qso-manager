@@ -9,6 +9,7 @@ import {
 } from '../components/ui.jsx'
 import { api } from '../lib/api.js'
 import { dt, fmt } from '../lib/format.js'
+import { confirmAction } from '../lib/confirm.js'
 
 export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
   const s = qsl?.summary || {}
@@ -46,11 +47,14 @@ export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
     const n = Number(syncPlan?.summary?.safe_updates || 0)
     if (!n) return
     if (
-      !window.confirm(
-        'Aplicar ' +
+      !(await confirmAction({
+        title: 'Atualizar o QRZ com o eQSL',
+        confirmLabel: 'Aplicar no QRZ',
+        message:
+          'Aplicar ' +
           n +
           ' atualização(ões) eQSL seguras no QRZ?\n\nO sistema fará preflight, backup, canário e validação pós-gravação. Somente EQSL_QSL_RCVD e EQSL_QSLRDATE serão alterados.',
-      )
+      }))
     )
       return
     setSyncBusy('apply')

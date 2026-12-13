@@ -3,6 +3,7 @@ import { Button, Notice } from './ui.jsx'
 import { api } from '../lib/api.js'
 import { PROVIDER_FIELDS } from '../lib/constants.js'
 import { fmt } from '../lib/format.js'
+import { confirmAction } from '../lib/confirm.js'
 
 export function ConnectionModal({ source, onClose, onChanged }) {
   const key = source.provider === 'EQSL_INBOX' ? 'EQSL' : source.provider
@@ -37,9 +38,11 @@ export function ConnectionModal({ source, onClose, onChanged }) {
   }
   async function disconnect() {
     if (
-      !window.confirm(
-        `Desconectar ${source.label}? O snapshot local será preservado.`,
-      )
+      !(await confirmAction({
+        title: 'Desconectar fonte',
+        confirmLabel: 'Desconectar',
+        message: `Desconectar ${source.label}? O snapshot local será preservado.`,
+      }))
     )
       return
     setBusy(true)
