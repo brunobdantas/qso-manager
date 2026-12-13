@@ -48,6 +48,19 @@
 
 # Changelog
 
+## [Não lançado]
+
+### Fundação do frontend desktop (modernização, fase 0)
+
+- `App900.jsx` (3.787 linhas) dividido em módulos: `lib/` (API, formatação, constantes, versão), `components/` e `pages/`. Nenhuma mudança visual ou de comportamento: capturas de tela de todas as áreas são idênticas pixel a pixel às da v1.1.3.
+- Vite 8 e `@vitejs/plugin-react` 6 no build do desktop.
+- ESLint e Prettier, com o CSS do design system formatado de forma legível.
+- Vitest e Testing Library com os primeiros testes de componentes, cliente da API e formatação.
+- Teste de fumaça com Playwright que sobe o backend real com dados vazios e abre todas as áreas sem erros.
+- CI do desktop roda lint, formatação, testes unitários e teste de fumaça.
+- Gates de release leem a versão em `frontend/src/lib/version.js` e os marcadores de capacidade em toda a árvore `frontend/src`.
+- Limpeza do timer de inicialização quando o app é desmontado.
+
 ## [1.1.3] - 2026-11-10
 
 ### CRUD auditado por plataforma

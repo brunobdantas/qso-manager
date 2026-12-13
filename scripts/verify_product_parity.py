@@ -20,7 +20,13 @@ def require(condition: bool, message: str) -> None:
 
 def main() -> int:
     desktop_main = read("frontend/src/main.jsx")
-    desktop = read("frontend/src/App900.jsx")
+    # The desktop UI is split into modules under frontend/src; capability
+    # markers may live in any of them, so the gate reads the whole tree.
+    desktop = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in sorted((ROOT / "frontend" / "src").rglob("*"))
+        if path.suffix in {".js", ".jsx"} and "__tests__" not in path.parts and not path.name.endswith(".test.jsx")
+    )
     mobile_main = read("mobile/src/main.jsx")
     mobile = read("mobile/src/App900.jsx")
     backend = read("backend/app/main.py")

@@ -21,8 +21,14 @@ For the desktop UI:
 ```powershell
 cd frontend
 npm ci
+npm run lint
+npm run format:check
+npm test
 npm run build
+npm run test:e2e   # sobe o backend local com dados vazios; requer Python com backend/requirements.txt
 ```
+
+O código do desktop fica em `frontend/src`: `lib/` para API e utilitários, `components/` para componentes reutilizáveis e `pages/` para cada área da navegação. Use `PYTHON` para apontar o interpretador do backend e `PLAYWRIGHT_CHROME_CHANNEL=chrome` para usar um Chrome já instalado.
 
 ## Pull requests
 
