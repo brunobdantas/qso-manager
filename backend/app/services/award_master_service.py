@@ -13,6 +13,7 @@ import csv
 import hashlib
 import io
 import re
+import unicodedata
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from ..adapters.cloud_logs import records_to_adif
@@ -33,6 +34,60 @@ IDENTITY_FIELDS = ("CALL", "QSO_DATE", "TIME_ON", "BAND", "MODE", "SUBMODE", "FR
 LOTW_AUTHORITY_FIELDS = ("STATE", "CNTY", "DXCC", "COUNTRY", "PFX", "CONT")
 ZONE_FIELDS = ("CQZ", "ITUZ")
 INVALID_IOTA_VALUES = {"NONE", "BLANK", "- NONE", "-NONE", "N/A", "NA", "UNKNOWN", "NULL", "-"}
+# LoTW reports its own confirmation in the paper-QSL fields. They are moved to
+# the LOTW_* fields on parse so they never read as a paper card received.
+LOTW_TO_LOTW_FIELDS = (
+    ("QSL_RCVD", "LOTW_QSL_RCVD"),
+    ("QSLRDATE", "LOTW_QSLRDATE"),
+    ("QSL_SENT", "LOTW_QSL_SENT"),
+    ("QSLSDATE", "LOTW_QSLSDATE"),
+)
+# ADIF: a QSL date is only valid when its status says the QSL was
+# received (Y, I, V) or sent (Y, Q, I).
+QSL_DATE_RULES = (
+    ("QSLRDATE", "QSL_RCVD", {"Y", "I", "V"}),
+    ("LOTW_QSLRDATE", "LOTW_QSL_RCVD", {"Y", "I", "V"}),
+    ("EQSL_QSLRDATE", "EQSL_QSL_RCVD", {"Y", "I", "V"}),
+    ("QSLSDATE", "QSL_SENT", {"Y", "Q", "I"}),
+    ("LOTW_QSLSDATE", "LOTW_QSL_SENT", {"Y", "Q", "I"}),
+    ("EQSL_QSLSDATE", "EQSL_QSL_SENT", {"Y", "Q", "I"}),
+)
+# Provider modes that are not ADIF modes (or are import-only), written as the
+# ADIF MODE + SUBMODE pair. Values are (MODE, SUBMODE).
+ADIF_MODE_MAP = {
+    "USB": ("SSB", "USB"),
+    "LSB": ("SSB", "LSB"),
+    "FT4": ("MFSK", "FT4"),
+    "FST4": ("MFSK", "FST4"),
+    "JS8": ("MFSK", "JS8"),
+    "MFSK16": ("MFSK", "MFSK16"),
+    "MFSK8": ("MFSK", "MFSK8"),
+    "DSTAR": ("DIGITALVOICE", "DSTAR"),
+    "PSK31": ("PSK", "PSK31"),
+    "PSK63": ("PSK", "PSK63"),
+    "PSK125": ("PSK", "PSK125"),
+}
+# Canonical operating mode used for matching: sideband is a detail of SSB.
+CANONICAL_MODE_ALIASES = {"USB": "SSB", "LSB": "SSB"}
+# ADIF band edges in MHz.
+BAND_RANGES = {
+    "2190M": (0.1357, 0.1378), "630M": (0.472, 0.479), "560M": (0.501, 0.504),
+    "160M": (1.8, 2.0), "80M": (3.5, 4.0), "60M": (5.06, 5.45), "40M": (7.0, 7.3),
+    "30M": (10.1, 10.15), "20M": (14.0, 14.35), "17M": (18.068, 18.168),
+    "15M": (21.0, 21.45), "12M": (24.89, 24.99), "10M": (28.0, 29.7),
+    "8M": (40.0, 45.0), "6M": (50.0, 54.0), "5M": (54.000001, 69.9), "4M": (70.0, 71.0),
+    "2M": (144.0, 148.0), "1.25M": (222.0, 225.0), "70CM": (420.0, 450.0),
+    "33CM": (902.0, 928.0), "23CM": (1240.0, 1300.0),
+}
+# Award location fields: a value damaged by a wrong text encoding is dropped
+# rather than guessed.
+ASCII_ONLY_AWARD_FIELDS = ("STATE", "CNTY")
+MOJIBAKE_MARKERS = ("Ã", "Â", "â€", "Å", "Ä")
+ASCII_FALLBACKS = {
+    "ß": "ss", "Æ": "AE", "æ": "ae", "Ø": "O", "ø": "o", "Œ": "OE", "œ": "oe",
+    "Ł": "L", "ł": "l", "Đ": "D", "đ": "d", "Þ": "Th", "þ": "th", "ı": "i",
+    "–": "-", "—": "-", "‘": "'", "’": "'", "“": '"', "”": '"', "´": "'",
+}
 GRID_PATTERNS = {
     4: re.compile(r"^[A-R]{2}[0-9]{2}$", re.IGNORECASE),
     6: re.compile(r"^[A-R]{2}[0-9]{2}[A-X]{2}$", re.IGNORECASE),
@@ -103,6 +158,8 @@ class AwardMasterService:
             field_sources["LOTW"] += len(record)
 
         self._apply_lotw_location_consensus(merged, lotw_consensus, conflicts)
+        for record in merged:
+            self._finalize_record(record, conflicts)
         merged.sort(key=self._sort_key)
 
         source_metrics = {
@@ -304,6 +361,8 @@ class AwardMasterService:
             raise AwardMasterError(f"O arquivo {label} está vazio")
         records, errors = ADIFParser().parse(text)
         records = [self._clean_record(record, label) for record in records if record and record.get("CALL")]
+        if label.upper() == "LOTW":
+            records = [self._lotw_qsl_fields(record) for record in records]
         if not records:
             raise AwardMasterError(f"Nenhum QSO válido foi encontrado no arquivo {label}")
         return records, errors
@@ -354,6 +413,16 @@ class AwardMasterService:
                 normalized = repaired
             cleaned[name] = normalized
         return cleaned
+
+    @classmethod
+    def _lotw_qsl_fields(cls, record: Dict[str, Any]) -> Dict[str, Any]:
+        for paper_field, lotw_field in LOTW_TO_LOTW_FIELDS:
+            if paper_field not in record:
+                continue
+            value = record.pop(paper_field)
+            if cls._empty(record.get(lotw_field)) and not cls._empty(value):
+                record[lotw_field] = value
+        return record
 
     @staticmethod
     def _sanitize_grid(value: Any) -> str:
@@ -569,12 +638,14 @@ class AwardMasterService:
         self, record: Dict[str, Any], lotw_record: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         source = lotw_record or record
-        if self._text(source.get("QSL_RCVD")).upper() == "Y":
+        if self._text(source.get("LOTW_QSL_RCVD")).upper() == "Y":
             record["LOTW_QSL_RCVD"] = "Y"
-        if not self._empty(source.get("QSLRDATE")):
-            record["LOTW_QSLRDATE"] = source["QSLRDATE"]
-        if self._text(source.get("QSL_SENT")).upper() == "Y":
+            if not self._empty(source.get("LOTW_QSLRDATE")):
+                record["LOTW_QSLRDATE"] = source["LOTW_QSLRDATE"]
+        if self._text(source.get("LOTW_QSL_SENT")).upper() == "Y":
             record["LOTW_QSL_SENT"] = "Y"
+            if not self._empty(source.get("LOTW_QSLSDATE")):
+                record["LOTW_QSLSDATE"] = source["LOTW_QSLSDATE"]
         return record
 
     def _choose_grid(
@@ -850,11 +921,14 @@ class AwardMasterService:
 
         collapsed: set[int] = set()
         for li, options in edges.items():
-            if len(options) != 1:
+            # A LoTW-only row inside the window of a reconciled QSO of the same
+            # call/date/band/mode is a repeated upload of it. With several
+            # candidates it joins the nearest one, and only when that one is
+            # strictly nearer than the next; a tie stays separate for review.
+            ranked = sorted(options, key=lambda item: (item[1], item[0]))
+            if len(ranked) > 1 and ranked[0][1] == ranked[1][1]:
                 continue
-            mi, delta = options[0]
-            if len(reverse.get(mi, [])) != 1:
-                continue
+            mi, delta = ranked[0]
 
             lotw = lotw_only_records[li]
             target = merged[mi]
@@ -884,8 +958,8 @@ class AwardMasterService:
                 "severity": "warning",
                 "reason": (
                     "Registro somente-LoTW colapsado no QSO QRZ+LoTW já reconciliado: "
-                    "mesmo indicativo/data/banda/modo, frequência compatível e pareamento "
-                    "único e recíproco dentro de 120 segundos."
+                    "mesmo indicativo/data/banda/modo, frequência compatível e até 120 "
+                    "segundos de diferença (no QSO mais próximo)."
                 ),
             })
             collapsed.add(li)
@@ -895,7 +969,94 @@ class AwardMasterService:
             record for i, record in enumerate(lotw_only_records)
             if i not in collapsed
         ]
-        return retained, len(collapsed)
+        retained, collapsed_among_lotw = self._collapse_lotw_only_among_themselves(
+            retained, merged, conflicts
+        )
+        return retained, len(collapsed) + collapsed_among_lotw
+
+    def _collapse_lotw_only_among_themselves(
+        self,
+        records: List[Dict[str, Any]],
+        merged: Sequence[Dict[str, Any]],
+        conflicts: List[Dict[str, Any]],
+    ) -> Tuple[List[Dict[str, Any]], int]:
+        """Joins LoTW-only rows that are the same QSO uploaded more than once.
+
+        Rows near an unmatched QRZ QSO are left alone: that is an ambiguous
+        pairing, which blocks the certified export and needs review."""
+        qrz_only = defaultdict(list)
+        for record in merged:
+            if self._text(record.get("APP_QSOMGR_SOURCES")).upper() == "QRZ":
+                qrz_only[self._group_key(record)].append(record)
+
+        def near_qrz_only(record: Dict[str, Any]) -> bool:
+            for other in qrz_only.get(self._group_key(record), []):
+                delta = self._time_delta(record, other)
+                if delta is not None and delta <= self.MATCH_WINDOW_SECONDS:
+                    return True
+            return False
+
+        groups: Dict[Tuple[str, str, str, str], List[int]] = defaultdict(list)
+        for i, record in enumerate(records):
+            groups[self._group_key(record)].append(i)
+        dropped: set[int] = set()
+        for indexes in groups.values():
+            if len(indexes) < 2:
+                continue
+            indexes = sorted(indexes, key=lambda i: (self._seconds(records[i].get("TIME_ON")) or 0, i))
+            cluster: List[int] = []
+            clusters: List[List[int]] = []
+            for i in indexes:
+                if cluster:
+                    delta = self._time_delta(records[cluster[0]], records[i])
+                    if (
+                        delta is not None
+                        and delta <= self.MATCH_WINDOW_SECONDS
+                        and self._frequency_compatible(records[cluster[0]], records[i])
+                    ):
+                        cluster.append(i)
+                        continue
+                    clusters.append(cluster)
+                cluster = [i]
+            if cluster:
+                clusters.append(cluster)
+            for cluster in clusters:
+                if len(cluster) < 2 or any(near_qrz_only(records[i]) for i in cluster):
+                    continue
+                keeper = next((i for i in cluster if self._lotw_confirmed(records[i])), cluster[0])
+                target = records[keeper]
+                for i in cluster:
+                    if i == keeper:
+                        continue
+                    duplicate = records[i]
+                    for field, value in duplicate.items():
+                        if field in IDENTITY_FIELDS or field.startswith("APP_QSOMGR_"):
+                            continue
+                        if self._empty(target.get(field)) and not self._empty(value):
+                            target[field] = value
+                    self._normalize_lotw_confirmation(target, duplicate)
+                    delta = self._time_delta(target, duplicate)
+                    target["APP_QSOMGR_LOTW_DUP_COLLAPSED"] = "Y"
+                    target["APP_QSOMGR_LOTW_DUP_DELTA_SEC"] = str(delta)
+                    conflicts.append({
+                        "call": self._text(target.get("CALL")),
+                        "date": self._text(target.get("QSO_DATE")),
+                        "band": self._text(target.get("BAND")),
+                        "mode": self._canonical_mode(target),
+                        "field": "QSO_DUPLICATE",
+                        "qrz": "",
+                        "lotw": f"{self._text(target.get('TIME_ON'))} / {self._text(duplicate.get('TIME_ON'))}",
+                        "resolution": "COLLAPSED_INTO_LOTW_QSO",
+                        "winner": "lotw",
+                        "severity": "warning",
+                        "reason": (
+                            "O mesmo QSO foi enviado ao LoTW mais de uma vez: mesmo indicativo/data/"
+                            "banda/modo, frequência compatível e até 120 segundos de diferença."
+                        ),
+                    })
+                    dropped.add(i)
+                    self._sanitization["lotw_only_repeated_upload_collapsed"] += 1
+        return [record for i, record in enumerate(records) if i not in dropped], len(dropped)
 
     @staticmethod
     def _lotw_confirmed(record: Dict[str, Any]) -> bool:
@@ -982,6 +1143,124 @@ class AwardMasterService:
             "ft4_12m_states": len(per_band_mode[("FT4", "12M")]),
             "ft4_15m_states": len(per_band_mode[("FT4", "15M")]),
         }
+
+    def _finalize_record(self, record: Dict[str, Any], conflicts: List[Dict[str, Any]]) -> None:
+        """Makes one master record valid ADIF for importers such as UltimateAAC."""
+        # Text: undo UTF-8 read as Latin-1, then write ASCII as ADI requires.
+        for field in list(record):
+            value = record[field]
+            if not isinstance(value, str) or value.isascii():
+                continue
+            repaired = self._repair_mojibake(value)
+            if field in ASCII_ONLY_AWARD_FIELDS:
+                conflicts.append(self._record_conflict(
+                    record, field, value, "",
+                    "Valor com caracteres corrompidos ou fora do padrão ADIF; campo omitido "
+                    "para não creditar uma localização errada. Corrija na origem.",
+                ))
+                del record[field]
+                self._sanitization[f"corrupt_{field.lower()}_removed"] += 1
+                continue
+            if repaired != value:
+                self._sanitization["text_encoding_repaired"] += 1
+            record[field] = self._ascii(repaired)
+            self._sanitization["text_transliterated_to_ascii"] += 1
+
+        # MODE: ADIF MODE + SUBMODE pairs.
+        mode = self._text(record.get("MODE")).upper()
+        if mode in ADIF_MODE_MAP:
+            adif_mode, submode = ADIF_MODE_MAP[mode]
+            record["MODE"] = adif_mode
+            if self._empty(record.get("SUBMODE")):
+                record["SUBMODE"] = submode
+            self._sanitization["mode_normalized_to_adif"] += 1
+        elif mode == "DATA":
+            self._sanitization["mode_data_without_adif_equivalent"] += 1
+
+        # BAND is part of the QSO identity (and what LoTW confirmed); a
+        # frequency outside it is the inconsistent value and is dropped.
+        for band_field, freq_field in (("BAND", "FREQ"), ("BAND_RX", "FREQ_RX")):
+            band = self._text(record.get(band_field)).upper()
+            freq = record.get(freq_field)
+            if band not in BAND_RANGES or self._empty(freq):
+                continue
+            try:
+                mhz = float(freq)
+            except (TypeError, ValueError):
+                continue
+            low, high = BAND_RANGES[band]
+            if low <= mhz <= high:
+                continue
+            conflicts.append(self._record_conflict(
+                record, freq_field, freq, "",
+                f"Frequência {freq} MHz fora da banda {band}; a banda foi mantida e a "
+                "frequência omitida. Corrija na origem.",
+            ))
+            del record[freq_field]
+            self._sanitization["frequency_outside_band_removed"] += 1
+
+        # QSL dates only with a matching status.
+        for date_field, status_field, valid in QSL_DATE_RULES:
+            if self._empty(record.get(date_field)):
+                continue
+            if self._text(record.get(status_field)).upper() not in valid:
+                del record[date_field]
+                self._sanitization[f"{date_field.lower()}_without_status_removed"] += 1
+
+    def _record_conflict(
+        self, record: Dict[str, Any], field: str, value: Any, resolution: Any, reason: str
+    ) -> Dict[str, Any]:
+        return {
+            "call": self._text(record.get("CALL")),
+            "date": self._text(record.get("QSO_DATE")),
+            "band": self._text(record.get("BAND")),
+            "mode": self._canonical_mode(record),
+            "field": field,
+            "qrz": self._text(value) if "QRZ" in self._text(record.get("APP_QSOMGR_SOURCES")) else "",
+            "lotw": "" if "QRZ" in self._text(record.get("APP_QSOMGR_SOURCES")) else self._text(value),
+            "resolution": self._text(resolution),
+            "winner": "sanitizer",
+            "severity": "warning",
+            "reason": reason,
+        }
+
+    @staticmethod
+    def _repair_mojibake(value: str) -> str:
+        """Reverses UTF-8 text that was decoded as Latin-1/CP1252, when it is
+        exactly reversible. A multibyte character cut at the end is dropped."""
+        text = value
+        for _ in range(3):
+            if not any(marker in text for marker in MOJIBAKE_MARKERS):
+                break
+            raw = None
+            for codec in ("latin-1", "cp1252"):
+                try:
+                    raw = text.encode(codec)
+                    break
+                except UnicodeEncodeError:
+                    continue
+            if raw is None:
+                break
+            try:
+                decoded = raw.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                if exc.reason != "unexpected end of data" or exc.end != len(raw):
+                    break
+                try:
+                    decoded = raw[: exc.start].decode("utf-8")
+                except UnicodeDecodeError:
+                    break
+            if decoded == text:
+                break
+            text = decoded
+        return text
+
+    @staticmethod
+    def _ascii(value: str) -> str:
+        text = "".join(ASCII_FALLBACKS.get(ch, ch) for ch in value)
+        text = unicodedata.normalize("NFKD", text)
+        text = "".join(ch for ch in text if not unicodedata.combining(ch))
+        return text.encode("ascii", "ignore").decode("ascii").strip()
 
     def _write_adif(self, records: Sequence[Dict[str, Any]]) -> str:
         header = (
@@ -1089,9 +1368,8 @@ class AwardMasterService:
     def _canonical_mode(record: Dict[str, Any]) -> str:
         sub = str(record.get("SUBMODE") or "").upper().strip()
         mode = str(record.get("MODE") or "").upper().strip()
-        if sub:
-            return sub
-        return mode
+        value = sub or mode
+        return CANONICAL_MODE_ALIASES.get(value, value)
 
     @classmethod
     def _equivalent(cls, field: str, a: Any, b: Any) -> bool:
