@@ -11,7 +11,7 @@ import { api } from '../lib/api.js'
 import { dt, fmt } from '../lib/format.js'
 import { confirmAction } from '../lib/confirm.js'
 
-export function IntegrityPage() {
+export function IntegrityPage({ embedded = false }) {
   const [tab, setTab] = useState('cases'),
     [data, setData] = useState(null),
     [qsl, setQsl] = useState(null)
@@ -221,25 +221,41 @@ export function IntegrityPage() {
   }
   return (
     <div className="u-integrity">
-      <PageHead
-        eyebrow="SAÚDE DOS LOGBOOKS"
-        title="Integridade e conciliação"
-        subtitle="QRZ como referência. Divergências por QSO, duplicidades explicadas, correções assistidas e trilha de auditoria."
-        action={
+      {embedded ? (
+        <div className="u-rec-toolbar">
+          <span className="u-muted u-rec-intro">
+            QRZ como referência. Casos por QSO, correções assistidas com prévia,
+            trilha de auditoria e monitoramento.
+          </span>
           <Button
             kind="secondary"
             disabled={busy === 'report'}
             onClick={loadReport}
           >
-            ↻ Recalcular
+            Recalcular
           </Button>
-        }
-      />
+        </div>
+      ) : (
+        <PageHead
+          eyebrow="SAÚDE DOS LOGBOOKS"
+          title="Integridade e conciliação"
+          subtitle="QRZ como referência. Divergências por QSO, duplicidades explicadas, correções assistidas e trilha de auditoria."
+          action={
+            <Button
+              kind="secondary"
+              disabled={busy === 'report'}
+              onClick={loadReport}
+            >
+              ↻ Recalcular
+            </Button>
+          }
+        />
+      )}
       {error && <Notice tone="error">{error}</Notice>}
       {message && <Notice>{message}</Notice>}
       <div className="u-chips">
         {[
-          ['cases', 'Conciliação'],
+          ['cases', 'Casos por fonte'],
           ['qsl', 'QSL / DXCC'],
           ['audit', 'Decisões e auditoria'],
           ['monitor', 'Monitoramento'],

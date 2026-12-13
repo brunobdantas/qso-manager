@@ -50,6 +50,14 @@
 
 ## [Não lançado]
 
+### Conciliação unificada e busca global (modernização, fase 2, parte 3)
+
+- Pendências e Integridade viram uma só área, **Conciliação**: a aba Fila lista faltantes, divergências e duplicados; a aba Integridade mantém casos por fonte, QSL/DXCC, auditoria e monitoramento (com URL própria, `#/integrity`).
+- Comparação lado a lado por fonte, com os campos divergentes destacados e as fontes ausentes indicadas; navegação na fila com `j`/`k` ou setas.
+- Correções e exclusões continuam passando por prévia, confirmação e verificação; a nova tela só lê.
+- Paleta de comandos (`Ctrl+K` / `Cmd+K`): ir para qualquer área, atualizar fontes, recalcular a conciliação ou abrir um QSO pelo indicativo.
+- Menu renomeado conforme o protótipo: Painel, Log, Conciliação, QSL e Awards, Fontes, Ferramentas.
+
 ### Novo Log (modernização, fase 2, parte 2)
 
 - Log carregado com TanStack Query em páginas de 200 contatos, buscando a próxima página automaticamente ao rolar.
