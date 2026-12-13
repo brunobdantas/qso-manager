@@ -1,7 +1,6 @@
 """QSO Update Service - Safe update operations for LogicalQSO."""
 
 from typing import Dict, Any, Optional
-from datetime import datetime
 from sqlalchemy.orm import Session
 
 from ..models.models import LogicalQSO

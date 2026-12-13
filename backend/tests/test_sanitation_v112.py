@@ -6,7 +6,7 @@ from app.services.cloud_snapshot_store import CloudSnapshotStore
 from app.services.credential_store import CredentialStore
 from app.services.integrity_service import IntegrityService, IntegrityStore
 from app.services.qso_manager_workspace import QSOManagerWorkspace
-from app.services.v9_product_service import V9ProductService
+from app.services.product_service import ProductService
 
 
 def _qso(call="K1ABC", time="12:00:00", mode="FT8", **extra):
@@ -20,8 +20,8 @@ def _qso(call="K1ABC", time="12:00:00", mode="FT8", **extra):
     }
 
 
-def _service(tmp_path: Path) -> V9ProductService:
-    return V9ProductService(
+def _service(tmp_path: Path) -> ProductService:
+    return ProductService(
         credentials=CredentialStore(root=tmp_path),
         snapshots=CloudSnapshotStore(root=tmp_path),
     )

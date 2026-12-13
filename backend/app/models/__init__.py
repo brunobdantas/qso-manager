@@ -36,9 +36,8 @@ from .models import (
     AuditOperation,
 )
 
-# Additive compatibility columns.  Existing SQLite databases can be migrated by
-# the application migration/bootstrap path; fresh databases receive them directly
-# from Base.metadata.create_all().
+# Additive compatibility columns. Older SQLite databases receive them through
+# the Alembic migration 0002_import_coverage (app/db/migrations).
 if "coverage_start" not in Import.__table__.c:
     Import.coverage_start = Column(DateTime)
 if "coverage_end" not in Import.__table__.c:

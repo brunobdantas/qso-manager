@@ -11,7 +11,7 @@ from app.adapters.cloud_logs import (
     CloudProviderError,
     record_to_adif,
 )
-from app.adapters.online_v8 import LoTWConfirmationAdapter
+from app.adapters.online_providers import LoTWConfirmationAdapter
 
 
 def test_record_to_adif_restores_adif_date_and_time_format():
@@ -290,7 +290,7 @@ def test_lotw_retries_transient_503_and_preserves_incremental_cursor(monkeypatch
             ),
         )
 
-    monkeypatch.setattr("app.adapters.online_v8.time.sleep", lambda _seconds: None)
+    monkeypatch.setattr("app.adapters.online_providers.time.sleep", lambda _seconds: None)
     adapter = LoTWConfirmationAdapter(
         {"login": "PU2BRU", "password": "secret"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),
@@ -311,7 +311,7 @@ def test_lotw_reports_persistent_503_without_destroying_snapshot(monkeypatch):
     def handler(request):
         return httpx.Response(503, text="Service Unavailable")
 
-    monkeypatch.setattr("app.adapters.online_v8.time.sleep", lambda _seconds: None)
+    monkeypatch.setattr("app.adapters.online_providers.time.sleep", lambda _seconds: None)
     adapter = LoTWConfirmationAdapter(
         {"login": "PU2BRU", "password": "secret"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),

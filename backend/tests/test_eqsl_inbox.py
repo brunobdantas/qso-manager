@@ -2,7 +2,7 @@ import httpx
 import pytest
 
 from app.adapters.cloud_logs import CloudProviderError
-from app.adapters.online_v8 import EQSLInboxAdapter
+from app.adapters.online_providers import EQSLInboxAdapter
 
 
 def _record(call: str, date: str = "20260913", time: str = "120000") -> str:

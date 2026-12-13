@@ -1,18 +1,16 @@
 """ADIF Import Service - handles importing ADIF files into the database."""
 
 import hashlib
-import os
 from datetime import datetime
-from typing import List, Dict, Any, Optional, Tuple
+from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
 
-from ..db.database import SessionLocal
 from ..models.models import (
     Source, Import, ImportFile, RawQSO, NormalizedQSO,
     CoverageType, AuditOperation
 )
-from ..adif.parser import ADIFParser, parse_adif_content
-from ..schemas.schemas import ADIFImportRequest
+from ..adif.parser import ADIFParser
+from ..core.clock import utc_now
 
 
 class ADIFImportService:
@@ -63,7 +61,7 @@ class ADIFImportService:
                 coverage_end=coverage_end,
                 coverage_metadata=coverage_metadata,
                 status="processing",
-                started_at=datetime.utcnow(),
+                started_at=utc_now(),
             )
             self.db.add(import_record)
             self.db.flush()
@@ -85,7 +83,7 @@ class ADIFImportService:
             if already_imported:
                 # File already imported - skip but record it
                 import_record.status = "completed"
-                import_record.completed_at = datetime.utcnow()
+                import_record.completed_at = utc_now()
                 import_record.error_message = "File already imported previously"
                 
                 # Create import file record marking as duplicate
@@ -95,7 +93,7 @@ class ADIFImportService:
                     file_hash=file_hash,
                     file_size=len(content),
                     already_imported=True,
-                    imported_at=datetime.utcnow(),
+                    imported_at=utc_now(),
                 )
                 self.db.add(import_file)
                 already_imported_files = 1
@@ -113,7 +111,7 @@ class ADIFImportService:
                     file_size=len(content),
                     record_count=len(records),
                     already_imported=False,
-                    imported_at=datetime.utcnow(),
+                    imported_at=utc_now(),
                 )
                 self.db.add(import_file)
                 self.db.flush()
@@ -126,7 +124,7 @@ class ADIFImportService:
                 import_record.total_records = len(records)
                 import_record.processed_records = processed
                 import_record.status = "completed"
-                import_record.completed_at = datetime.utcnow()
+                import_record.completed_at = utc_now()
                 
                 new_files = 1
                 already_imported_files = 0
@@ -219,7 +217,7 @@ class ADIFImportService:
                     self.db.add(normalized)
                     processed += 1
                     
-            except Exception as e:
+            except Exception:
                 # Log error but continue processing
                 pass
         

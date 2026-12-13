@@ -1,6 +1,6 @@
 """Pydantic schemas for API request/response validation."""
 
-from pydantic import ConfigDict, BaseModel, Field
+from pydantic import ConfigDict, BaseModel
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 from enum import Enum

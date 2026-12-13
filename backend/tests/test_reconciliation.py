@@ -7,8 +7,6 @@ These tests verify the corrected reconciliation algorithm:
 - Mode family matching (FT4, SSB, etc.)
 """
 
-import pytest
-from datetime import datetime
 
 from app.reconciliation.engine import (
     ReconciliationEngine,
@@ -441,10 +439,9 @@ class TestUpdateCorrectQSO:
         """
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
-        from app.db.database import Base, get_db
+        from app.db.database import Base
         from app.models.models import LogicalQSO, Source
         from app.services.qso_update_service import QSOUpdateService
-        from datetime import datetime
         
         # Create test database
         engine = create_engine("sqlite:///:memory:")
@@ -489,7 +486,7 @@ class TestUpdateCorrectQSO:
             
             service = QSOUpdateService(db)
             # Use the UUID string for update - NOT the integer id
-            updated_qso = service.update_by_uuid("test-uuid-1", update_data, reason="test")
+            service.update_by_uuid("test-uuid-1", update_data, reason="test")
             
             # Verify only the first QSO was updated
             db.refresh(lq1)
@@ -521,7 +518,6 @@ class TestSafeCountyUpdate:
         from app.db.database import Base
         from app.models.models import LogicalQSO, Source
         from app.services.safe_update_service import SafeUpdateService
-        from datetime import datetime
         
         # Create test database
         engine = create_engine("sqlite:///:memory:")
@@ -675,9 +671,8 @@ class TestReconciliationIdempotency:
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
         from app.db.database import Base
-        from app.models.models import LogicalQSO, QSOSourceLink, ReconciliationRun, Source, NormalizedQSO, RawQSO
+        from app.models.models import LogicalQSO, QSOSourceLink, ReconciliationRun, Source, NormalizedQSO
         from app.services.reconciliation_service import ReconciliationService
-        from datetime import datetime
         
         engine = create_engine("sqlite:///:memory:")
         Base.metadata.create_all(engine)
@@ -710,7 +705,7 @@ class TestReconciliationIdempotency:
             # Executar reconciliation 3 vezes
             service = ReconciliationService(db)
             for i in range(3):
-                result = service.run_reconciliation()
+                service.run_reconciliation()
             
             # Verificar resultados - sem filtro is_active pois o modelo não tem esse campo
             logical_qsos = db.query(LogicalQSO).all()
@@ -729,9 +724,8 @@ class TestReconciliationIdempotency:
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
         from app.db.database import Base
-        from app.models.models import LogicalQSO, QSOSourceLink, ReconciliationRun, Source, NormalizedQSO, RawQSO
+        from app.models.models import LogicalQSO, QSOSourceLink, Source, NormalizedQSO
         from app.services.reconciliation_service import ReconciliationService
-        from datetime import datetime
         
         engine = create_engine("sqlite:///:memory:")
         Base.metadata.create_all(engine)
@@ -819,9 +813,8 @@ class TestDivergenceIdempotency:
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
         from app.db.database import Base
-        from app.models.models import LogicalQSO, QSOSourceLink, ReconciliationRun, Source, NormalizedQSO, Divergence
+        from app.models.models import Source, NormalizedQSO, Divergence
         from app.services.reconciliation_service import ReconciliationService
-        from datetime import datetime
         
         engine = create_engine("sqlite:///:memory:")
         Base.metadata.create_all(engine)
@@ -871,7 +864,7 @@ class TestCompleteLinkRegression:
     
     def test_complete_link_prevents_transitive_auto_merge(self):
         """QRZ-WRL AUTO, WRL-MSHV AUTO, QRZ-MSHV REVIEW => não deve criar LogicalQSO com os três."""
-        from app.reconciliation.engine import ReconciliationEngine, NormalizedQSOData, MatchLevel
+        from app.reconciliation.engine import ReconciliationEngine, NormalizedQSOData
         
         engine = ReconciliationEngine()
         

@@ -2,7 +2,7 @@ import httpx
 import pytest
 
 from app.adapters.cloud_logs import CloudProviderError
-from app.adapters.eqsl_cloud_v510 import EQSLCloudAdapterV510
+from app.adapters.eqsl_cloud import EQSLCloudAdapterV510
 
 
 def _record(call: str, date: str = "20260904", time: str = "123900") -> str:

@@ -1,9 +1,9 @@
 from pathlib import Path
 
-from app.adapters.online_v8 import HRDLogCloudAdapter
+from app.adapters.online_providers import HRDLogCloudAdapter
 from app.services.cloud_snapshot_store import CloudSnapshotStore
 from app.services.credential_store import CredentialStore
-from app.services.v8_online_service import V8OnlineService
+from app.services.online_service import OnlineService
 
 
 class FakeResponse:
@@ -50,7 +50,7 @@ def test_hrdlog_realtime_payload_uses_documented_fields():
 def test_hrdlog_bootstrap_and_safe_missing_plan(tmp_path: Path):
     snapshots = CloudSnapshotStore(root=tmp_path)
     credentials = CredentialStore(root=tmp_path)
-    service = V8OnlineService(credentials=credentials, snapshots=snapshots)
+    service = OnlineService(credentials=credentials, snapshots=snapshots)
 
     snapshots.save("QRZ", [
         {"CALL": "K1ABC", "QSO_DATE": "2026-09-10", "TIME_ON": "211200", "BAND": "20M", "FREQ": "14.074", "MODE": "FT8"},
@@ -71,7 +71,7 @@ def test_hrdlog_bootstrap_and_safe_missing_plan(tmp_path: Path):
 def test_v8_qsl_analysis_uses_online_confirmation_snapshots(tmp_path: Path):
     snapshots = CloudSnapshotStore(root=tmp_path)
     credentials = CredentialStore(root=tmp_path)
-    service = V8OnlineService(credentials=credentials, snapshots=snapshots)
+    service = OnlineService(credentials=credentials, snapshots=snapshots)
 
     snapshots.save("QRZ", [{
         "CALL": "OK1AR",
@@ -102,7 +102,7 @@ def test_v8_qsl_analysis_uses_online_confirmation_snapshots(tmp_path: Path):
 
 
 def test_mobile_policy_excludes_local_hrd(tmp_path: Path):
-    service = V8OnlineService(
+    service = OnlineService(
         credentials=CredentialStore(root=tmp_path),
         snapshots=CloudSnapshotStore(root=tmp_path),
     )

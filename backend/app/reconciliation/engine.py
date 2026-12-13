@@ -14,14 +14,11 @@ Key corrections from the original implementation:
 7. Coverage type affects "missing QSO" determination
 """
 
-import uuid
-from datetime import datetime
 from typing import List, Dict, Any, Optional, Tuple, Set
 from dataclasses import dataclass, field
-from enum import Enum
 
 from ..models.models import (
-    MatchLevel, MatchStatus, DuplicateType, CoverageType
+    MatchLevel, MatchStatus, DuplicateType
 )
 
 
@@ -376,7 +373,6 @@ class ReconciliationEngine:
         
         time_diff = None
         both_have_time = qso1.has_time and qso2.has_time
-        one_lacks_time = not (qso1.has_time and qso2.has_time) and (qso1.has_time or qso2.has_time)
         
         if both_have_time:
             time_diff = abs(qso1.time_seconds - qso2.time_seconds)
@@ -614,7 +610,7 @@ class ReconciliationEngine:
         
         for qso in qsos[1:]:
             # Fill in missing fields
-            for field in ['time_on', 'band', 'freq_hz', 'mode', 'grid', 'rst_sent']:
+            for field in ['time_on', 'band', 'freq_hz', 'mode', 'grid', 'rst_sent']:  # noqa: F402 - local name
                 if not canonical.get(field) and getattr(qso, field, None):
                     canonical[field] = getattr(qso, field)
                     provenance[field] = {
@@ -680,7 +676,7 @@ class ReconciliationEngine:
         """Detect field divergences between sources."""
         fields_to_check = ['freq_hz', 'mode', 'band', 'grid', 'rst_sent', 'time_on']
         
-        for field in fields_to_check:
+        for field in fields_to_check:  # noqa: F402 - local name
             values = {}
             for qso in qsos:
                 value = getattr(qso, field, None)

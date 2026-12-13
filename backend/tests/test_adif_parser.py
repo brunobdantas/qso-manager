@@ -1,6 +1,5 @@
 """Tests for ADIF parser."""
 
-import pytest
 from app.adif.parser import ADIFParser, parse_adif_content
 
 

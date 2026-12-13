@@ -50,6 +50,14 @@
 
 ## [Não lançado]
 
+### Backend mais sólido (modernização, fase 3)
+
+- Esquema do banco versionado com **Alembic**: instalações novas são criadas pelas migrações, e bancos de versões anteriores são adotados automaticamente, sem perda de dados.
+- Corrige bancos antigos sem as colunas de janela de cobertura das importações (`coverage_start`, `coverage_end`, `coverage_metadata`).
+- `datetime.utcnow()` (obsoleto no Python 3.12) substituído por `utc_now()`, mantendo o mesmo formato gravado.
+- Falhas antes silenciosas (gravação de auditoria, resultado de sincronização, fechamento de conexões, proteção DPAPI da chave local) agora são registradas no log.
+- Módulos renomeados sem sufixos de versão (`product_service`, `online_service`, `qrz_cloud`, `eqsl_cloud`, `online_providers`); classes `ProductService` e `OnlineService`.
+- Ruff no CI; imports e variáveis sem uso removidos; script legado quebrado `backend/scripts/verify_release.py` e a dependência `aiofiles`, sem uso, removidos.
 ### Conciliação unificada e busca global (modernização, fase 2, parte 3)
 
 - Pendências e Integridade viram uma só área, **Conciliação**: a aba Fila lista faltantes, divergências e duplicados; a aba Integridade mantém casos por fonte, QSL/DXCC, auditoria e monitoramento (com URL própria, `#/integrity`).

@@ -3,7 +3,7 @@ import json
 
 import httpx
 
-from app.adapters.cloud_logs import WRLCloudAdapter, CloudProviderError
+from app.adapters.cloud_logs import WRLCloudAdapter
 from app.services.cloud_snapshot_store import CloudSnapshotStore
 
 

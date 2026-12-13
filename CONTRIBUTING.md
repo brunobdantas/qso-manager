@@ -30,6 +30,17 @@ npm run test:e2e   # sobe o backend local com dados vazios; requer Python com ba
 
 O código do desktop fica em `frontend/src`: `lib/` para API e utilitários, `components/` para componentes reutilizáveis e `pages/` para cada área da navegação. Use `PYTHON` para apontar o interpretador do backend e `PLAYWRIGHT_CHROME_CHANNEL=chrome` para usar um Chrome já instalado.
 
+For the backend:
+
+```powershell
+cd backend
+pip install ruff==0.17.7
+ruff check .
+pytest
+```
+
+O esquema do banco SQLite é versionado com Alembic em `backend/app/db/migrations` e atualizado automaticamente na inicialização (`app/db/migrate.py`). Ao mudar um modelo, crie uma nova revisão em `versions/` (nunca edite uma já publicada) e cubra-a em `tests/test_migrations.py`. Use `app.core.clock.utc_now()` em vez de `datetime.utcnow()`.
+
 ## Pull requests
 
 A pull request should:

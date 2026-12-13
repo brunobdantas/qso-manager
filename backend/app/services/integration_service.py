@@ -1,7 +1,6 @@
 """Safe orchestration for external integration adapters."""
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any, Dict, Optional
 
 from sqlalchemy.orm import Session
@@ -17,6 +16,7 @@ from ..models.models import (
     SyncAttempt,
     SyncJob,
 )
+from ..core.clock import utc_now
 
 
 class IntegrationService:
@@ -129,10 +129,10 @@ class IntegrationService:
                 job.error_message = "WRL UDP sending is disabled"
                 self.db.commit()
                 raise WRLSafetyError("WRL UDP sending is disabled; use dry_run or enable WRL_UDP_ENABLED explicitly")
-            started = datetime.utcnow()
+            started = utc_now()
             try:
                 bytes_sent = adapter.send(plan)
-                duration_ms = max(0, int((datetime.utcnow() - started).total_seconds() * 1000))
+                duration_ms = max(0, int((utc_now() - started).total_seconds() * 1000))
                 job.status = QueueStatus.CONFIRMED
                 result = {
                     **plan.as_dict(), "dry_run": False, "qso_uuid": qso.uuid,

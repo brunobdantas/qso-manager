@@ -8,11 +8,12 @@ from app.adapters.cloud_logs import WRLCloudAdapter, CloudProviderError
 from app.services.bootstrap_cache_service import BootstrapCache
 from app.services.cloud_snapshot_store import CloudSnapshotStore
 from app.services.credential_store import CredentialStore
-from app.services.v9_product_service import V9ProductService
+from app.services.product_service import ProductService
+from datetime import UTC
 
 
 def _service(tmp_path: Path):
-    return V9ProductService(
+    return ProductService(
         credentials=CredentialStore(root=tmp_path),
         snapshots=CloudSnapshotStore(root=tmp_path),
     )
@@ -182,9 +183,9 @@ def test_wrl_incremental_falls_back_to_full_on_remote_deletion():
 
 
 def test_wrl_parallel_windows_on_full_page():
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
-    base = datetime(2026, 12, 10, 12, 0, 0, tzinfo=timezone.utc)
+    base = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
     # Generate 220 contacts spanning ~22 days (1 every 2.4 hours)
     all_contacts = [
         {
