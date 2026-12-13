@@ -50,6 +50,12 @@
 
 ## [Não lançado]
 
+### Backup antes de atualizar o banco
+
+- Antes de qualquer migração num banco que já tem dados, o QSO Manager salva uma cópia consistente em `backups/pre-migration` (API de backup online do SQLite), confere a cópia com `PRAGMA integrity_check` e guarda as 10 mais recentes.
+- Se a cópia falhar (por exemplo, por falta de espaço em disco), a atualização não é feita, o banco fica intacto e o aplicativo explica o motivo.
+- Testes de upgrade de um banco da 1.1.3 com dados, rodando também no Windows do CI.
+
 ### Backend mais sólido (modernização, fase 3)
 
 - Esquema do banco versionado com **Alembic**: instalações novas são criadas pelas migrações, e bancos de versões anteriores são adotados automaticamente, sem perda de dados.
