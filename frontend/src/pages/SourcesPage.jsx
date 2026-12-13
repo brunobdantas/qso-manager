@@ -2,9 +2,9 @@ import React, { useState } from 'react'
 import { ConnectionModal } from '../components/ConnectionModal.jsx'
 import { SyncProgress } from '../components/SyncProgress.jsx'
 import { Badge, Button, Card, PageHead } from '../components/ui.jsx'
-import { api } from '../lib/api.js'
-import { dt, fmt } from '../lib/format.js'
-import { confirmAction } from '../lib/confirm.js'
+import { api } from '../lib/api.ts'
+import { dt, fmt } from '../lib/format.ts'
+import { confirmAction } from '../lib/confirm.ts'
 
 export function SourcesPage({
   status,

@@ -4,10 +4,10 @@ import '@fontsource-variable/inter'
 import '@fontsource-variable/jetbrains-mono'
 import { QueryClientProvider } from '@tanstack/react-query'
 import App from './App900.jsx'
-import { createQueryClient } from './lib/queryClient.js'
+import { createQueryClient } from './lib/queryClient.ts'
 import './styles/tokens.css'
 import './unified900.css'
-import { applyTheme, getTheme } from './lib/theme.js'
+import { applyTheme, getTheme } from './lib/theme.ts'
 
 applyTheme(getTheme())
 

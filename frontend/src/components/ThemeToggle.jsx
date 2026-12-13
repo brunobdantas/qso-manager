@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Contrast, Monitor, Moon, Sun } from 'lucide-react'
-import { THEMES, getTheme, nextTheme, setTheme } from '../lib/theme.js'
+import { THEMES, getTheme, nextTheme, setTheme } from '../lib/theme.ts'
 
 const ICONS = { system: Monitor, dark: Moon, light: Sun, contrast: Contrast }
 

@@ -1,15 +1,31 @@
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { RefreshIcon } from './icons.jsx'
-import { providerName } from '../lib/format.js'
-import { relativeTime } from '../lib/toast.js'
+import { providerName } from '../lib/format.ts'
+import { relativeTime } from '../lib/toast.ts'
+import type { NavId } from '../lib/constants.ts'
+import type {
+  IssuesResponse,
+  ProviderStatus,
+  StatusResponse,
+  SyncJob,
+} from '../types/domain.ts'
 
 // Always-visible strip with the freshness of every source, the running sync
 // and how much is waiting in Conciliação.
 
-export function sourceDot(p) {
+export function sourceDot(p: Partial<ProviderStatus>): string {
   if (!p.configured) return 'muted'
   if (p.read_state === 'NOT_LOADED') return 'warn'
   return 'ok'
+}
+
+interface StatusBarProps {
+  status?: StatusResponse | null
+  issues?: Partial<IssuesResponse> | null
+  syncJob?: SyncJob | null
+  busy?: boolean
+  onSyncAll: () => void
+  navigate: (id: NavId) => void
 }
 
 export function StatusBar({
@@ -19,7 +35,7 @@ export function StatusBar({
   busy,
   onSyncAll,
   navigate,
-}) {
+}: StatusBarProps) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 60000)

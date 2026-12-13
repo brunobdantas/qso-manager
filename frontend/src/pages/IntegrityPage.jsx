@@ -7,9 +7,9 @@ import {
   Notice,
   PageHead,
 } from '../components/ui.jsx'
-import { api } from '../lib/api.js'
-import { dt, fmt } from '../lib/format.js'
-import { confirmAction } from '../lib/confirm.js'
+import { api } from '../lib/api.ts'
+import { dt, fmt } from '../lib/format.ts'
+import { confirmAction } from '../lib/confirm.ts'
 
 export function IntegrityPage({ embedded = false }) {
   const [tab, setTab] = useState('cases'),

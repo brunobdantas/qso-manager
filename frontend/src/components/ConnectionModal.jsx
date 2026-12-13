@@ -1,9 +1,9 @@
 import React, { useState } from 'react'
 import { Button, Notice } from './ui.jsx'
-import { api } from '../lib/api.js'
-import { PROVIDER_FIELDS } from '../lib/constants.js'
-import { fmt } from '../lib/format.js'
-import { confirmAction } from '../lib/confirm.js'
+import { api } from '../lib/api.ts'
+import { PROVIDER_FIELDS } from '../lib/constants.ts'
+import { fmt } from '../lib/format.ts'
+import { confirmAction } from '../lib/confirm.ts'
 
 export function ConnectionModal({ source, onClose, onChanged }) {
   const key = source.provider === 'EQSL_INBOX' ? 'EQSL' : source.provider

@@ -1,7 +1,7 @@
 import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { StatusBar, sourceDot } from '../StatusBar.jsx'
+import { StatusBar, sourceDot } from '../StatusBar.tsx'
 
 const STATUS = {
   providers: [

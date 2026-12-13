@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ConfirmHost } from '../ConfirmHost.jsx'
-import { confirmAction } from '../../lib/confirm.js'
+import { confirmAction } from '../../lib/confirm.ts'
 
 describe('confirmAction', () => {
   it('falls back to the native dialog when no host is mounted', async () => {

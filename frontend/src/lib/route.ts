@@ -4,13 +4,19 @@ import { useCallback, useEffect, useState } from 'react'
 // back button, bookmarks and "open in new window" work without any change to
 // the local FastAPI server or the packaged Windows launcher.
 
-export function readRoute(valid, fallback = valid[0]) {
+export function readRoute<T extends string>(
+  valid: readonly T[],
+  fallback: T = valid[0],
+): T {
   const id = window.location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]
-  return valid.includes(id) ? id : fallback
+  return (valid as readonly string[]).includes(id) ? (id as T) : fallback
 }
 
-export function useHashRoute(valid, fallback = valid[0]) {
-  const [route, setRoute] = useState(() => readRoute(valid, fallback))
+export function useHashRoute<T extends string>(
+  valid: readonly T[],
+  fallback: T = valid[0],
+): [T, (id: T) => void] {
+  const [route, setRoute] = useState<T>(() => readRoute(valid, fallback))
 
   useEffect(() => {
     const onChange = () => setRoute(readRoute(valid, fallback))
@@ -19,7 +25,7 @@ export function useHashRoute(valid, fallback = valid[0]) {
   }, [valid, fallback])
 
   const navigate = useCallback(
-    (id) => {
+    (id: T) => {
       if (!valid.includes(id)) return
       if (readRoute(valid, fallback) !== id) window.location.hash = '/' + id
       setRoute(id)

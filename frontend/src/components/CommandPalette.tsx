@@ -1,19 +1,55 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Search } from 'lucide-react'
 import { NavIcon } from './icons.jsx'
-import { api } from '../lib/api.js'
+import { apiGet } from '../lib/api.ts'
+import type { NavId } from '../lib/constants.ts'
+import type { LogPage } from '../types/domain.ts'
+
+export interface PaletteAction {
+  id: string
+  label: string
+  run: () => void
+}
+
+interface PaletteItem {
+  group: 'Áreas' | 'Ações' | 'QSOs'
+  key: string
+  label: string
+  hint?: string
+  icon?: ReactNode
+  run: () => void
+}
+
+interface CommandPaletteProps {
+  nav: [NavId, string, ...unknown[]][]
+  actions?: PaletteAction[]
+  navigate: (id: NavId) => void
+  onOpenQso: (logicalId: string) => void
+}
 
 // Ctrl+K / Cmd+K: jump to any area, run a global action or find a QSO by
 // callsign from anywhere in the app.
 
-export function isPaletteShortcut(e) {
+export function isPaletteShortcut(e: {
+  ctrlKey?: boolean
+  metaKey?: boolean
+  altKey?: boolean
+  key?: string
+}): boolean {
   return Boolean(
     (e.ctrlKey || e.metaKey) && !e.altKey && e.key?.toLowerCase() === 'k',
   )
 }
 
-export function matches(label, query) {
+export function matches(label: string, query: string): boolean {
   const q = query.trim().toLowerCase()
   if (!q) return true
   const text = label.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -24,7 +60,7 @@ export function matches(label, query) {
     .every((part) => text.includes(part))
 }
 
-function useDebounced(value, delay = 180) {
+function useDebounced<T>(value: T, delay = 180): T {
   const [v, setV] = useState(value)
   useEffect(() => {
     const t = setTimeout(() => setV(value), delay)
@@ -33,15 +69,20 @@ function useDebounced(value, delay = 180) {
   return v
 }
 
-export function CommandPalette({ nav, actions = [], navigate, onOpenQso }) {
+export function CommandPalette({
+  nav,
+  actions = [],
+  navigate,
+  onOpenQso,
+}: CommandPaletteProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
-  const inputRef = useRef(null)
-  const restoreRef = useRef(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const restoreRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
-    function onKey(e) {
+    function onKey(e: KeyboardEvent) {
       if (isPaletteShortcut(e)) {
         e.preventDefault()
         setOpen((o) => !o)
@@ -60,7 +101,7 @@ export function CommandPalette({ nav, actions = [], navigate, onOpenQso }) {
 
   useEffect(() => {
     if (open) {
-      restoreRef.current = document.activeElement
+      restoreRef.current = document.activeElement as HTMLElement | null
       setQuery('')
       setActive(0)
       setTimeout(() => inputRef.current?.focus(), 0)
@@ -74,15 +115,16 @@ export function CommandPalette({ nav, actions = [], navigate, onOpenQso }) {
   const qsos = useQuery({
     queryKey: ['palette-qsos', term.toUpperCase()],
     queryFn: () =>
-      api(
-        '/api/product/log?' +
-          new URLSearchParams({ q: term, page: '1', page_size: '8' }),
-      ),
+      apiGet('/api/product/log', {
+        q: term,
+        page: 1,
+        page_size: 8,
+      }) as Promise<LogPage>,
     enabled: open && callsign,
   })
 
   const items = useMemo(() => {
-    const list = []
+    const list: PaletteItem[] = []
     nav
       .filter(([, label]) => matches('Ir para ' + label, query))
       .forEach(([id, label]) =>
@@ -118,12 +160,12 @@ export function CommandPalette({ nav, actions = [], navigate, onOpenQso }) {
 
   if (!open) return null
 
-  function run(item) {
+  function run(item: PaletteItem) {
     setOpen(false)
     item.run()
   }
 
-  function onKeyDown(e) {
+  function onKeyDown(e: ReactKeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Escape') {
       e.preventDefault()
       setOpen(false)
@@ -139,7 +181,7 @@ export function CommandPalette({ nav, actions = [], navigate, onOpenQso }) {
     }
   }
 
-  let lastGroup = null
+  let lastGroup: string | null = null
   return (
     <div
       className="u-cmdk-bg"

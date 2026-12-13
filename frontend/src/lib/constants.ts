@@ -1,4 +1,6 @@
-export const NAV = [
+export type NavId = 'overview' | 'log' | 'inbox' | 'qsl' | 'sources' | 'tools'
+
+export const NAV: [NavId, string, string][] = [
   ['overview', 'Painel', '⌂'],
   ['log', 'Log', '◎'],
   ['inbox', 'Conciliação', '!'],
@@ -7,7 +9,10 @@ export const NAV = [
   ['tools', 'Ferramentas', '⌘'],
 ]
 
-export const PROVIDER_FIELDS = {
+// [field, label, input type, help]
+export type ProviderField = [string, string, string, string]
+
+export const PROVIDER_FIELDS: Record<string, ProviderField[]> = {
   QRZ: [
     [
       'api_key',

@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Badge, Button, Notice } from '../../components/ui.jsx'
-import { api } from '../../lib/api.js'
-import { fmt } from '../../lib/format.js'
+import { api } from '../../lib/api.ts'
+import { fmt } from '../../lib/format.ts'
 
 export function AdvancedCompare() {
   const seed = (name) => ({

@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Badge, Button, Empty, Notice, PageHead } from '../components/ui.jsx'
-import { api } from '../lib/api.js'
-import { fmt, providerName } from '../lib/format.js'
+import { api } from '../lib/api.ts'
+import { fmt, providerName } from '../lib/format.ts'
 import { IntegrityPage } from './IntegrityPage.jsx'
-import { SkeletonRows } from '../components/Skeleton.jsx'
+import { SkeletonRows } from '../components/Skeleton.tsx'
 
 // One queue for everything that needs attention (Pendências), with the
 // advanced integrity tools (cases, assisted fixes, audit, monitor) one tab

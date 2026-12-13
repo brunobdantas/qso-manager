@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cls, dt, fmt, short, sourceCountLabel } from '../format.js'
+import { cls, dt, fmt, short, sourceCountLabel } from '../format.ts'
 
 describe('format helpers', () => {
   it('abbreviates long provider names and keeps the rest', () => {

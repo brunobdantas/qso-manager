@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
-import { setConfirmListener } from '../lib/confirm.js'
+import { setConfirmListener } from '../lib/confirm.ts'
 import { Button } from './ui.jsx'
 
 export function ConfirmHost() {

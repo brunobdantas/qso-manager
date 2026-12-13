@@ -7,10 +7,10 @@ import {
   Notice,
   PageHead,
 } from '../components/ui.jsx'
-import { api } from '../lib/api.js'
-import { dt, fmt } from '../lib/format.js'
-import { confirmAction } from '../lib/confirm.js'
-import { SkeletonRows } from '../components/Skeleton.jsx'
+import { api } from '../lib/api.ts'
+import { dt, fmt } from '../lib/format.ts'
+import { confirmAction } from '../lib/confirm.ts'
+import { SkeletonRows } from '../components/Skeleton.tsx'
 
 export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
   const s = qsl?.summary || {}

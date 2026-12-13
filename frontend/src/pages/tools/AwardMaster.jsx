@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Badge, Button, Card, Notice } from '../../components/ui.jsx'
-import { downloadBlob } from '../../lib/api.js'
-import { fmt } from '../../lib/format.js'
+import { downloadBlob } from '../../lib/api.ts'
+import { fmt } from '../../lib/format.ts'
 
 export function AwardMaster({ status }) {
   const [qrzFile, setQrzFile] = useState(null),

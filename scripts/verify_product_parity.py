@@ -25,7 +25,7 @@ def main() -> int:
     desktop = "\n".join(
         path.read_text(encoding="utf-8")
         for path in sorted((ROOT / "frontend" / "src").rglob("*"))
-        if path.suffix in {".js", ".jsx"} and "__tests__" not in path.parts and not path.name.endswith(".test.jsx")
+        if path.suffix in {".js", ".jsx", ".ts", ".tsx"} and not path.name.endswith(".d.ts") and "__tests__" not in path.parts and not path.name.endswith(".test.jsx")
     )
     mobile_main = read("mobile/src/main.jsx")
     mobile = read("mobile/src/App900.jsx")

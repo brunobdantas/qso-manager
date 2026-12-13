@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CircleAlert, Info, X } from 'lucide-react'
-import { setToastListener } from '../lib/toast.js'
+import { setToastListener, type ToastItem } from '../lib/toast.ts'
 
 export function ToastHost() {
-  const [items, setItems] = useState([])
+  const [items, setItems] = useState<ToastItem[]>([])
 
   useEffect(
     () =>
@@ -27,7 +27,8 @@ export function ToastHost() {
     return () => timers.forEach(clearTimeout)
   }, [items])
 
-  const dismiss = (id) => setItems((list) => list.filter((x) => x.id !== id))
+  const dismiss = (id: number) =>
+    setItems((list) => list.filter((x) => x.id !== id))
 
   return (
     <div className="u-toasts" aria-live="polite" aria-relevant="additions">

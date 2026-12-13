@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { api } from '../api.js'
+import { api } from '../api.ts'
 
 function mockFetch(status, body) {
   const fetch = vi.fn().mockResolvedValue({

@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react'
 import { Badge, Button, Card, Empty, PageHead } from '../components/ui.jsx'
-import { api, downloadBlob } from '../lib/api.js'
-import { dt, fmt, short, sourceCountLabel } from '../lib/format.js'
+import { api, downloadBlob } from '../lib/api.ts'
+import { dt, fmt, short, sourceCountLabel } from '../lib/format.ts'
 import { VERSION } from '../lib/version.js'
 import { AdvancedCompare } from './tools/AdvancedCompare.jsx'
 import { AwardMaster } from './tools/AwardMaster.jsx'
-import { confirmAction } from '../lib/confirm.js'
+import { confirmAction } from '../lib/confirm.ts'
 
 export function ToolsPage({ workspace, status, setGlobalMessage }) {
   const [tab, setTab] = useState('compare'),
