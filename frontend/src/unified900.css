@@ -2056,3 +2056,224 @@ select {
   gap: 8px;
   margin-top: 6px;
 }
+/* Painel (phase 2) */
+.u-dash {
+  display: grid;
+  gap: var(--space-6);
+}
+.u-dash-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.u-dash-head small {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.u-dash-head h1 {
+  margin: 6px 0 0;
+  font-size: 34px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.u-dash-head p {
+  margin: 8px 0 0;
+  font-size: 15px;
+  color: var(--muted);
+}
+.u-dash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.u-dash-actions .u-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.u-dash-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-4);
+}
+.u-dash-kpis button {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  padding: 20px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.u-dash-kpis button:hover {
+  border-color: var(--accent);
+}
+.u-dash-kpis span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.u-dash-kpis b {
+  font-family: var(--font-mono);
+  font-size: 32px;
+  font-weight: 600;
+}
+.u-dash-kpis b.warn {
+  color: var(--warn);
+}
+.u-dash-kpis small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.u-dash-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+.u-dash-card {
+  flex: 3 1 440px;
+  min-width: 0;
+  padding: 20px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.u-dash-card + .u-dash-card {
+  flex: 2 1 320px;
+}
+.u-dash-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 14px;
+}
+.u-dash-card h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.u-link {
+  border: 0;
+  background: none;
+  padding: 4px;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.u-dash-cases {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.u-dash-cases button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.u-dash-cases button:hover {
+  border-color: var(--line);
+}
+.u-dash-case-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.u-chip {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+.u-chip.accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.u-chip.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.u-chip.bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.u-chip.ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.u-mono {
+  font-family: var(--font-mono);
+}
+.u-dash-sources {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.u-dash-sources li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  border-bottom: 1px solid var(--line);
+}
+.u-dash-sources li:last-child {
+  border-bottom: 0;
+}
+.u-status-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.u-status-dot.ok {
+  background: var(--ok);
+}
+.u-status-dot.warn {
+  background: var(--warn);
+}
+.u-status-dot.bad {
+  background: var(--bad);
+}
+.u-dash-source-name {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.u-dash-source-name b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.u-dash-source-name small,
+.u-dash-source-when {
+  font-size: 12px;
+  color: var(--muted);
+}

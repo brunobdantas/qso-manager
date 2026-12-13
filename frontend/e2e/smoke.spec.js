@@ -47,3 +47,22 @@ test('the theme toggle switches and remembers the theme', async ({ page }) => {
   await page.reload()
   await expect(html).toHaveAttribute('data-theme', 'light')
 })
+
+test('each area has its own URL and the back button works', async ({
+  page,
+}) => {
+  await page.goto('/#/sources')
+  const nav = page.locator('.u-sidebar nav')
+  await expect(nav.getByRole('button', { name: 'Fontes' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await nav.getByRole('button', { name: 'Log' }).click()
+  await expect(page).toHaveURL(/#\/log$/)
+  await page.goBack()
+  await expect(page).toHaveURL(/#\/sources$/)
+  await expect(nav.getByRole('button', { name: 'Fontes' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+})

@@ -6,6 +6,7 @@ import { Button, Notice } from './components/ui.jsx'
 import { api } from './lib/api.js'
 import { NAV } from './lib/constants.js'
 import { fmt } from './lib/format.js'
+import { useHashRoute } from './lib/route.js'
 import { VERSION } from './lib/version.js'
 import { InboxPage } from './pages/InboxPage.jsx'
 import { IntegrityPage } from './pages/IntegrityPage.jsx'
@@ -15,9 +16,11 @@ import { QslPage } from './pages/QslPage.jsx'
 import { SourcesPage } from './pages/SourcesPage.jsx'
 import { ToolsPage } from './pages/ToolsPage.jsx'
 
+const ROUTES = NAV.map(([id]) => id)
+
 export default function App900() {
-  const [page, setPage] = useState('overview'),
-    [boot, setBoot] = useState({
+  const [page, setPage] = useHashRoute(ROUTES, 'overview')
+  const [boot, setBoot] = useState({
       status: { providers: [] },
       dashboard: { summary: {} },
       workspace: { summary: {} },
@@ -165,8 +168,8 @@ export default function App900() {
     }
   }
   function nav(n) {
+    // Opening QSL triggers its lazy analysis through the effect below.
     setPage(n)
-    if (n === 'qsl' && boot.qsl?.lazy) refreshQsl()
   }
   async function refreshAfterQslChange() {
     await refresh()
@@ -185,11 +188,12 @@ export default function App900() {
             <small>PU2BRU · v{VERSION}</small>
           </span>
         </div>
-        <nav>
+        <nav aria-label="Principal">
           {NAV.map(([id, label]) => (
             <button
               key={id}
               className={page === id ? 'active' : ''}
+              aria-current={page === id ? 'page' : undefined}
               onClick={() => nav(id)}
             >
               <i>

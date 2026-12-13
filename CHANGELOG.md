@@ -50,6 +50,12 @@
 
 ## [Não lançado]
 
+### Rotas e novo Painel (modernização, fase 2, parte 1)
+
+- Cada área tem sua própria URL (`#/log`, `#/sources`…): o botão voltar, os favoritos e abrir em outra janela passam a funcionar. O item ativo do menu é anunciado a leitores de tela.
+- Novo Painel, conforme o protótipo aprovado: manchete com o estado do log, resumo de casos por tipo, indicadores clicáveis, os 5 casos prioritários e o estado de cada fonte com a última atualização.
+- Em uma instalação nova, o Painel orienta a configurar as fontes em vez de dizer que o log está em dia.
+
 ### Design system e temas (modernização, fase 1)
 
 - Tokens de design em `frontend/src/styles/tokens.css`: todas as cores da interface agora vêm de variáveis semânticas (fundo, superfície, linha, texto, destaque, sucesso, alerta, erro), no lugar de 241 cores fixas.
