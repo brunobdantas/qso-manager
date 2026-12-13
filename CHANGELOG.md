@@ -50,6 +50,14 @@
 
 ## [Não lançado]
 
+### Novo Log (modernização, fase 2, parte 2)
+
+- Log carregado com TanStack Query em páginas de 200 contatos, buscando a próxima página automaticamente ao rolar.
+- Tabela virtualizada (`@tanstack/react-virtual`): logs com dezenas de milhares de QSOs rolam sem travar.
+- Visões rápidas: Todos, Sem QSL, Divergências e Duplicados; busca com debounce e filtros de banda, modo, provedor e ausência.
+- Seleção em lote, exportação ADIF, painel de detalhes e ações em lote mantidos.
+- Testes unitários do Log e teste E2E com importação de 450 contatos.
+
 ### Rotas e novo Painel (modernização, fase 2, parte 1)
 
 - Cada área tem sua própria URL (`#/log`, `#/sources`…): o botão voltar, os favoritos e abrir em outra janela passam a funcionar. O item ativo do menu é anunciado a leitores de tela.

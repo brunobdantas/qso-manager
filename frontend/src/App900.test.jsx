@@ -1,6 +1,7 @@
 import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App900 from './App900.jsx'
 import { NAV } from './lib/constants.js'
 
@@ -26,7 +27,11 @@ function stubBackend() {
 describe('App900 shell', () => {
   it('shows every navigation area and starts on the overview', () => {
     stubBackend()
-    const { container } = render(<App900 />)
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <App900 />
+      </QueryClientProvider>,
+    )
     const sidebar = container.querySelector('.u-sidebar nav')
     for (const [, label] of NAV) {
       expect(within(sidebar).getByText(label)).toBeInTheDocument()
@@ -38,7 +43,11 @@ describe('App900 shell', () => {
 
   it('asks the backend for status and active sync jobs on start', () => {
     const fetch = stubBackend()
-    render(<App900 />)
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <App900 />
+      </QueryClientProvider>,
+    )
     const paths = fetch.mock.calls.map(([path]) => path)
     expect(paths).toContain('/api/product/status')
     expect(paths).toContain('/api/product/sync-all/active')
