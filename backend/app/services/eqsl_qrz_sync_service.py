@@ -17,17 +17,20 @@ real logs:
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from ..adapters.cloud_logs import CloudProviderError
-from ..adapters.qrz_cloud_v501 import QRZCloudAdapterV501
+from ..adapters.qrz_cloud import QRZCloudAdapterV501
 from ..adif.parser import ADIFParser
 from .cloud_snapshot_store import CloudSnapshotStore
 from .credential_store import CredentialStore
 from .qso_manager_workspace import QSOManagerWorkspace
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class EqslQrzSyncService:
@@ -441,7 +444,7 @@ class EqslQrzSyncService:
     def _live_backup(self, records: List[Tuple[Dict[str, Any], Dict[str, Any]]]) -> Path:
         backup_dir = self.snapshots.root / "backups"
         backup_dir.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         path = backup_dir / f"qrz-eqsl-live-{stamp}.adi"
         header = "<ADIF_VER:5>3.1.4<PROGRAMID:23>PU2BRU_EQSL_QRZ_SYNC<EOH>\n"
         body = "\n".join(fetch["raw_adif"] for _candidate, fetch in records)
@@ -647,7 +650,7 @@ class EqslQrzSyncService:
             try:
                 adapter.close()
             except Exception:
-                pass
+                logger.debug("eQSL adapter close failed", exc_info=True)
 
         QSOManagerWorkspace.invalidate_cache()
         return {

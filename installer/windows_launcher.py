@@ -145,8 +145,8 @@ def _run_self_test() -> int:
         if not data_root.exists():
             return 14
         from app.core.version import __version__
-        from app.services.v9_product_service import V9ProductService
-        diagnostic = V9ProductService().diagnostics()
+        from app.services.product_service import ProductService
+        diagnostic = ProductService().diagnostics()
         if diagnostic.get("version") != __version__ or not diagnostic.get("windows_production_ready"):
             return 16
         config = _make_uvicorn_config(app, DEFAULT_PORT)

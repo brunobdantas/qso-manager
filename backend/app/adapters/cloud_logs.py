@@ -9,7 +9,7 @@ import html
 import re
 import time
 from abc import ABC, abstractmethod
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any, Dict, Iterable, List, Optional
 from urllib.parse import parse_qs, urljoin
 
@@ -341,7 +341,7 @@ class WRLCloudAdapter(CloudLogAdapter):
                 time_on = stamp[11:19]
             else:
                 try:
-                    dt = datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(timezone.utc)
+                    dt = datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(UTC)
                     qso_date = dt.strftime("%Y-%m-%d")
                     time_on = dt.strftime("%H:%M:%S")
                 except ValueError:
@@ -528,7 +528,7 @@ class WRLCloudAdapter(CloudLogAdapter):
 
                     def on_worker_page(count: int) -> None:
                         nonlocal total_pages, total_count
-                        with progress_lock:
+                        with progress_lock:  # noqa: B023 - workers finish inside this iteration
                             total_pages += 1
                             total_count += count
                             if progress_callback is not None:

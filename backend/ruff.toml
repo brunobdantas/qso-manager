@@ -1,0 +1,15 @@
+# Lint for the FastAPI backend. Start strict on real bugs (pyflakes, syntax
+# errors, bugbear) and widen the rule set gradually.
+target-version = "py312"
+line-length = 160
+extend-exclude = ["data"]
+
+[lint]
+select = ["E9", "F", "B006", "B008", "B012", "B015", "B018", "B023", "B904", "DTZ003", "UP017"]
+ignore = [
+  "B008",  # FastAPI dependencies are declared as call defaults by design
+  "B904",  # tracked separately; many handlers re-raise with context already
+]
+
+[lint.per-file-ignores]
+"tests/**" = ["B018"]

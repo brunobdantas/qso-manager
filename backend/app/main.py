@@ -8,7 +8,8 @@ from fastapi.staticfiles import StaticFiles
 from .core.config import settings
 from .core.version import APP_NAME, __version__
 from .core.runtime import frontend_dist_dir
-from .db.database import engine, Base
+from .db.database import engine
+from .db.migrate import upgrade_database
 from .api import (
     health,
     qsos,
@@ -22,12 +23,13 @@ from .api import (
     sync_jobs,
     qso_manager,
     advanced,
-    v8_online,
+    online,
     product,
     integrity,
 )
 
-Base.metadata.create_all(bind=engine)
+# Creates or migrates the local SQLite schema (Alembic, app/db/migrations).
+upgrade_database(engine)
 
 from contextlib import asynccontextmanager
 from .services.integrity_monitor import IntegrityMonitor
@@ -67,7 +69,7 @@ app.include_router(cloud.router)
 app.include_router(sync_jobs.router)
 app.include_router(qso_manager.router)
 app.include_router(advanced.router)
-app.include_router(v8_online.router)
+app.include_router(online.router)
 app.include_router(product.router)
 app.include_router(integrity.router)
 

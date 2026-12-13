@@ -12,8 +12,7 @@ import re
 import threading
 import unicodedata
 from collections import defaultdict
-from datetime import datetime
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..adapters.cloud_logs import PROVIDERS, records_to_adif
 from ..adif.parser import is_swl_record

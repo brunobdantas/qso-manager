@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any, Dict, Iterable, List
 
@@ -29,7 +29,7 @@ class CloudSnapshotStore:
         rows = list(records)
         payload = {
             "provider": provider.upper(),
-            "downloaded_at": datetime.now(timezone.utc).isoformat(),
+            "downloaded_at": datetime.now(UTC).isoformat(),
             "records": rows,
             "metadata": metadata or {},
         }
@@ -137,7 +137,7 @@ class CloudSnapshotStore:
             return None
         backup_dir = self.root / "backups"
         backup_dir.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         target = backup_dir / f"{provider.lower()}-{stamp}.json"
         target.write_bytes(path.read_bytes())
         return target

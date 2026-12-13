@@ -4,11 +4,11 @@ from app.core.version import __version__
 
 from app.services.cloud_snapshot_store import CloudSnapshotStore
 from app.services.credential_store import CredentialStore
-from app.services.v9_product_service import V9ProductService
+from app.services.product_service import ProductService
 
 
-def service(tmp_path: Path) -> V9ProductService:
-    return V9ProductService(
+def service(tmp_path: Path) -> ProductService:
+    return ProductService(
         credentials=CredentialStore(root=tmp_path),
         snapshots=CloudSnapshotStore(root=tmp_path),
     )

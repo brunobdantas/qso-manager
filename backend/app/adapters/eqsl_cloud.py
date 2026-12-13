@@ -17,6 +17,9 @@ from urllib.parse import urljoin, urlparse
 
 from .cloud_logs import ADIFParser, CloudProviderError, EQSLCloudAdapter
 from ..core.version import __version__
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class _HrefParser(HTMLParser):
@@ -66,7 +69,8 @@ class EQSLCloudAdapterV510(EQSLCloudAdapter):
         try:
             parser.feed(body)
         except Exception:
-            pass
+            # Malformed HTML: the regex fallback below still finds the links.
+            logger.debug("eQSL HTML parse failed; using regex fallback", exc_info=True)
         parser.hrefs.extend(re.findall(r"href\s*=\s*[\"']([^\"']+)[\"']", body, flags=re.I))
 
         ranked: List[Tuple[int, str]] = []

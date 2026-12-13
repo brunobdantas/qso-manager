@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import time
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 from ..adapters.cloud_logs import CloudProviderError, records_to_adif
 from ..adif.parser import ADIFParser
@@ -18,19 +18,19 @@ from .eqsl_qrz_sync_service import EqslQrzSyncService
 from .bootstrap_cache_service import BootstrapCache
 from .qso_manager_workspace import QSOManagerWorkspace
 from .source_scope_store import SourceScopeStore
-from .v8_online_service import V8OnlineService
+from .online_service import OnlineService
 
 
-class V9ProductService(V8OnlineService):
+class ProductService(OnlineService):
     VERSION = __version__
     LOG_PROVIDERS = ("QRZ", "WRL", "CLUBLOG", "EQSL", "HRDLOG", "HRD")
     DISPLAY_ORDER = ("QRZ", "WRL", "CLUBLOG", "EQSL", "EQSL_INBOX", "LOTW", "HRDLOG", "HRD")
     LABELS = {
-        **V8OnlineService.LABELS,
+        **OnlineService.LABELS,
         "HRD": "Ham Radio Deluxe",
     }
     NOTES = {
-        **V8OnlineService.NOTES,
+        **OnlineService.NOTES,
         "HRD": "Log local via ADIF. No Windows e no Android participa da mesma comparação consolidada.",
     }
 

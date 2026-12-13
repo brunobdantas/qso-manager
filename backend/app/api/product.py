@@ -1,7 +1,7 @@
 """Unified product API for the Windows production application."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any, Dict
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
@@ -12,7 +12,7 @@ from ..adapters.cloud_logs import CloudProviderError
 from ..services.award_master_service import AwardMasterError, AwardMasterService
 from ..services.parallel_sync_service import parallel_sync
 from ..services.qso_manager_activity import QSOManagerActivityStore
-from ..services.v9_product_service import V9ProductService
+from ..services.product_service import ProductService
 
 router = APIRouter(prefix="/api/product", tags=["product"])
 
@@ -53,37 +53,37 @@ def _run(fn):
 
 @router.get("/bootstrap")
 def bootstrap():
-    return _run(lambda: V9ProductService().bootstrap())
+    return _run(lambda: ProductService().bootstrap())
 
 
 @router.get("/status")
 def status():
-    return _run(lambda: V9ProductService().status())
+    return _run(lambda: ProductService().status())
 
 
 @router.get("/diagnostics")
 def diagnostics():
-    return _run(lambda: V9ProductService().diagnostics())
+    return _run(lambda: ProductService().diagnostics())
 
 
 @router.get("/dashboard")
 def dashboard():
-    return _run(lambda: V9ProductService().dashboard())
+    return _run(lambda: ProductService().dashboard())
 
 
 @router.get("/issues")
 def issues(limit: int = Query(default=250, ge=1, le=1000)):
-    return _run(lambda: V9ProductService().issues(limit=limit))
+    return _run(lambda: ProductService().issues(limit=limit))
 
 
 @router.get("/qsl")
 def qsl():
-    return _run(lambda: V9ProductService().qsl_analysis())
+    return _run(lambda: ProductService().qsl_analysis())
 
 
 @router.get("/export/reference")
 def export_reference():
-    result = _run(lambda: V9ProductService().export_reference_adif())
+    result = _run(lambda: ProductService().export_reference_adif())
     QSOManagerActivityStore().append(
         "BACKUP",
         f"Backup fiel do QRZ com {result['records']} QSO(s)",
@@ -102,12 +102,12 @@ def export_reference():
 
 @router.get("/qsl/eqsl-qrz/plan")
 def eqsl_qrz_plan(refresh: bool = Query(default=False)):
-    return _run(lambda: V9ProductService().eqsl_qrz_plan(refresh=refresh))
+    return _run(lambda: ProductService().eqsl_qrz_plan(refresh=refresh))
 
 
 @router.post("/qsl/eqsl-qrz/apply")
 def eqsl_qrz_apply(request: EqslQrzApplyRequest):
-    return _run(lambda: V9ProductService().eqsl_qrz_apply(
+    return _run(lambda: ProductService().eqsl_qrz_apply(
         confirm=request.confirm,
         limit=request.limit,
     ))
@@ -133,7 +133,7 @@ def log(
     sort: str = "date",
     direction: str = "desc",
 ):
-    return _run(lambda: V9ProductService().log(
+    return _run(lambda: ProductService().log(
         page=page,
         page_size=page_size,
         q=q,
@@ -156,34 +156,34 @@ def log(
 
 @router.get("/log/{logical_id}")
 def log_detail(logical_id: str):
-    return _run(lambda: V9ProductService()._workspace().get(logical_id))
+    return _run(lambda: ProductService()._workspace().get(logical_id))
 
 
 @router.put("/connections/{provider}")
 def configure(provider: str, request: ConnectionRequest):
-    return _run(lambda: V9ProductService().configure(provider, request.values))
+    return _run(lambda: ProductService().configure(provider, request.values))
 
 
 @router.delete("/connections/{provider}")
 def disconnect(provider: str):
-    return _run(lambda: V9ProductService().disconnect(provider))
+    return _run(lambda: ProductService().disconnect(provider))
 
 
 @router.post("/connections/{provider}/test")
 def test(provider: str):
-    return _run(lambda: V9ProductService().test(provider))
+    return _run(lambda: ProductService().test(provider))
 
 
 @router.post("/sync/{provider}")
 def sync(provider: str):
-    return _run(lambda: V9ProductService().sync(provider))
+    return _run(lambda: ProductService().sync(provider))
 
 
 @router.post("/sync-all")
 def sync_all():
     # Backward-compatible blocking endpoint. New desktop clients use the
     # observable background job endpoints below.
-    return _run(lambda: V9ProductService().sync_all())
+    return _run(lambda: ProductService().sync_all())
 
 
 @router.post("/sync/{provider}/start")
@@ -209,27 +209,27 @@ def sync_all_status(job_id: str):
 
 @router.put("/sources/{provider}/adif")
 def import_adif(provider: str, request: ADIFRequest):
-    return _run(lambda: V9ProductService().import_local_adif(provider, request.content, request.filename))
+    return _run(lambda: ProductService().import_local_adif(provider, request.content, request.filename))
 
 
 @router.put("/sources/{provider}/scope")
 def set_source_scope(provider: str, request: SourceScopeRequest):
-    return _run(lambda: V9ProductService().set_source_scope(provider, request.scope))
+    return _run(lambda: ProductService().set_source_scope(provider, request.scope))
 
 
 @router.delete("/sources/{provider}/snapshot")
 def clear_snapshot(provider: str):
-    return _run(lambda: V9ProductService().clear_snapshot(provider))
+    return _run(lambda: ProductService().clear_snapshot(provider))
 
 
 @router.get("/hrdlog/plan")
 def hrdlog_plan(limit: int = Query(default=500, ge=1, le=5000)):
-    return _run(lambda: V9ProductService().hrdlog_plan(limit=limit))
+    return _run(lambda: ProductService().hrdlog_plan(limit=limit))
 
 
 @router.post("/hrdlog/push")
 def hrdlog_push(request: HRDLogPushRequest):
-    return _run(lambda: V9ProductService().push_hrdlog_missing(confirm=request.confirm, limit=request.limit))
+    return _run(lambda: ProductService().push_hrdlog_missing(confirm=request.confirm, limit=request.limit))
 
 
 MAX_AWARD_ADIF_BYTES = 80 * 1024 * 1024
@@ -279,7 +279,7 @@ async def award_master_export(
         qrz_text = await _read_award_adif(qrz, "QRZ")
         lotw_text = await _read_award_adif(lotw, "LoTW")
         result = AwardMasterService().certified_export(qrz_text, lotw_text)
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
         filename = f"PU2BRU-UltimateAAC-MASTER-{stamp}.adi"
         return Response(
             content=result["content"],
@@ -304,7 +304,7 @@ async def award_master_audit(
         lotw_text = await _read_award_adif(lotw, "LoTW")
         service = AwardMasterService()
         result = service.build(qrz_text, lotw_text)
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
         return Response(
             content=service.audit_csv(result),
             media_type="text/csv; charset=utf-8",
@@ -327,7 +327,7 @@ def award_master_snapshot_preview():
 def award_master_snapshot_export():
     try:
         result = AwardMasterService().certified_export_from_snapshots()
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
         filename = f"PU2BRU-UltimateAAC-MASTER-{stamp}.adi"
         return Response(
             content=result["content"],
@@ -348,7 +348,7 @@ def award_master_snapshot_audit():
     try:
         service = AwardMasterService()
         result = service.build_from_snapshots()
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
         return Response(
             content=service.audit_csv(result),
             media_type="text/csv; charset=utf-8",

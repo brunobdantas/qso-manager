@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..adapters.cloud_logs import CloudProviderError
-from ..services.v8_online_service import V8OnlineService
+from ..services.online_service import OnlineService
 
 router = APIRouter(prefix="/api/v8", tags=["v8-online"])
 
@@ -39,47 +39,47 @@ def _run(fn):
 
 @router.get("/status")
 def status():
-    return _run(lambda: V8OnlineService().status())
+    return _run(lambda: OnlineService().status())
 
 
 @router.put("/connections/{provider}")
 def configure(provider: str, request: ConnectionRequest):
-    return _run(lambda: V8OnlineService().configure(provider, request.values))
+    return _run(lambda: OnlineService().configure(provider, request.values))
 
 
 @router.delete("/connections/{provider}")
 def disconnect(provider: str):
-    return _run(lambda: V8OnlineService().disconnect(provider))
+    return _run(lambda: OnlineService().disconnect(provider))
 
 
 @router.post("/connections/{provider}/test")
 def test(provider: str):
-    return _run(lambda: V8OnlineService().test(provider))
+    return _run(lambda: OnlineService().test(provider))
 
 
 @router.post("/sync/{provider}")
 def sync(provider: str):
-    return _run(lambda: V8OnlineService().sync(provider))
+    return _run(lambda: OnlineService().sync(provider))
 
 
 @router.post("/sync-all")
 def sync_all():
-    return _run(lambda: V8OnlineService().sync_all())
+    return _run(lambda: OnlineService().sync_all())
 
 
 @router.get("/dashboard")
 def dashboard():
-    return _run(lambda: V8OnlineService().dashboard())
+    return _run(lambda: OnlineService().dashboard())
 
 
 @router.get("/issues")
 def issues(limit: int = Query(default=100, ge=1, le=1000)):
-    return _run(lambda: V8OnlineService().issues(limit=limit))
+    return _run(lambda: OnlineService().issues(limit=limit))
 
 
 @router.get("/qsl")
 def qsl():
-    return _run(lambda: V8OnlineService().qsl_analysis())
+    return _run(lambda: OnlineService().qsl_analysis())
 
 
 @router.get("/log")
@@ -93,7 +93,7 @@ def log(
     provider: str = "",
     missing_in: str = "",
 ):
-    return _run(lambda: V8OnlineService().log(
+    return _run(lambda: OnlineService().log(
         page=page,
         page_size=page_size,
         q=q,
@@ -107,14 +107,14 @@ def log(
 
 @router.put("/hrdlog/bootstrap")
 def hrdlog_bootstrap(request: HRDLogBootstrapRequest):
-    return _run(lambda: V8OnlineService().import_hrdlog_adif(request.content, request.filename))
+    return _run(lambda: OnlineService().import_hrdlog_adif(request.content, request.filename))
 
 
 @router.get("/hrdlog/plan")
 def hrdlog_plan(limit: int = Query(default=500, ge=1, le=5000)):
-    return _run(lambda: V8OnlineService().hrdlog_plan(limit=limit))
+    return _run(lambda: OnlineService().hrdlog_plan(limit=limit))
 
 
 @router.post("/hrdlog/push")
 def hrdlog_push(request: HRDLogPushRequest):
-    return _run(lambda: V8OnlineService().push_hrdlog_missing(confirm=request.confirm, limit=request.limit))
+    return _run(lambda: OnlineService().push_hrdlog_missing(confirm=request.confirm, limit=request.limit))

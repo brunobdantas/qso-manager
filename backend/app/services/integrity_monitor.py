@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Optional
 
 from .integrity_service import IntegrityStore, IntegrityService
@@ -31,7 +31,7 @@ class IntegrityMonitor:
                    (e["classification"] in {"AUTH", "UNSUPPORTED", "RATE_LIMIT"} or e["failures"] >= 3)]
         return {
             "enabled": enabled, "interval_hours": hours,
-            "last_started": datetime.fromtimestamp(last_started, timezone.utc).isoformat() if last_started else None,
+            "last_started": datetime.fromtimestamp(last_started, UTC).isoformat() if last_started else None,
             "next_due_seconds": round(cooldown) if enabled else None,
             "blocked_providers": blocked,
             "scope": "Apenas enquanto o QSO Manager estiver aberto; sincronização somente leitura.",
@@ -86,9 +86,8 @@ class IntegrityMonitor:
         from .parallel_sync_service import parallel_sync
         if parallel_sync.active():
             return {"started": False, "reason": "sync_in_progress"}
-        from .v9_product_service import V9ProductService
-        service = V9ProductService()
-        errors = IntegrityStore().errors()
+        from .product_service import ProductService
+        service = ProductService()
         blocked = set(settings["blocked_providers"])
         targets = [
             p for p in service.SYNC_PROVIDERS

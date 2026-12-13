@@ -12,8 +12,8 @@ from app.adapters.cloud_logs import (
     WRLCloudAdapter,
 )
 from app.adapters.hrdlog import HRDLogCloudAdapter
-from app.adapters.online_v8 import LoTWConfirmationAdapter
-from app.adapters.qrz_cloud_v501 import QRZCloudAdapterV501
+from app.adapters.online_providers import LoTWConfirmationAdapter
+from app.adapters.qrz_cloud import QRZCloudAdapterV501
 from app.services.cloud_hub_fast_service import CloudHubService
 from app.services.cloud_snapshot_store import CloudSnapshotStore
 from app.services.credential_store import CredentialStore

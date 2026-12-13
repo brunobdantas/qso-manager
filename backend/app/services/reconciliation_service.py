@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime
+
 from typing import Any, Dict, Iterable, List, Optional, Set
 
 from sqlalchemy.orm import Session
@@ -31,6 +31,7 @@ from ..models.models import (
     Source,
 )
 from ..reconciliation.engine import NormalizedQSOData, ReconciliationEngine, ReconciliationResult
+from ..core.clock import utc_now
 
 
 class ReconciliationService:
@@ -39,7 +40,7 @@ class ReconciliationService:
         self.engine = ReconciliationEngine()
 
     def run_reconciliation(self) -> Dict[str, Any]:
-        run = ReconciliationRun(status="running", started_at=datetime.utcnow(), parameters={})
+        run = ReconciliationRun(status="running", started_at=utc_now(), parameters={})
         self.db.add(run)
         self.db.flush()
 
@@ -72,7 +73,7 @@ class ReconciliationService:
             self._atomic_rebuild_active_view(result)
 
             run.status = "completed"
-            run.completed_at = datetime.utcnow()
+            run.completed_at = utc_now()
             run.total_logical_qsos = len(result.logical_qsos)
             run.total_matches = len(result.matches)
             run.total_divergences = len(result.divergences)
@@ -99,7 +100,7 @@ class ReconciliationService:
             failed = ReconciliationRun(
                 status="failed",
                 started_at=run.started_at,
-                completed_at=datetime.utcnow(),
+                completed_at=utc_now(),
                 parameters={},
             )
             self.db.add(failed)

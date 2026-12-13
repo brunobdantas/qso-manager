@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from app.services.cloud_snapshot_store import CloudSnapshotStore
 from app.services.credential_store import CredentialStore
 from app.services.parallel_sync_service import ParallelSyncCoordinator
-from app.services.v8_online_service import V8OnlineService
+from app.services.online_service import OnlineService
 
 
 class FakeSyncService:
@@ -165,7 +165,7 @@ class SlowAdapter:
                 self.shared["active"] -= 1
 
 
-class LockTestService(V8OnlineService):
+class LockTestService(OnlineService):
     def __init__(self, tmp_path, shared):
         super().__init__(
             credentials=CredentialStore(root=tmp_path),

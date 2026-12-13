@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from app.adapters.cloud_logs import CloudProviderError
-from app.adapters.qrz_cloud_v501 import QRZCloudAdapterV501
+from app.adapters.qrz_cloud import QRZCloudAdapterV501
 
 
 def _record(logid: int, call: str = "K1ABC") -> str:
@@ -210,7 +210,7 @@ def test_qrz_read_retries_transient_server_failure(monkeypatch):
             return httpx.Response(503, text="temporarily unavailable")
         return httpx.Response(200, text="RESULT=OK&DATA=QSOS%3D10")
 
-    monkeypatch.setattr("app.adapters.qrz_cloud_v501.time.sleep", lambda _: None)
+    monkeypatch.setattr("app.adapters.qrz_cloud.time.sleep", lambda _: None)
     adapter = QRZCloudAdapterV501(
         {"api_key": "ABCD-0000-1111-2222"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),
@@ -227,7 +227,7 @@ def test_qrz_insert_never_retries_ambiguous_write_failure(monkeypatch):
         attempts.append(_form(request))
         return httpx.Response(503, text="temporarily unavailable")
 
-    monkeypatch.setattr("app.adapters.qrz_cloud_v501.time.sleep", lambda _: None)
+    monkeypatch.setattr("app.adapters.qrz_cloud.time.sleep", lambda _: None)
     adapter = QRZCloudAdapterV501(
         {"api_key": "ABCD-0000-1111-2222"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),

@@ -8,13 +8,16 @@ from __future__ import annotations
 
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any, Dict, List, Optional, Sequence
 
 from .cloud_hub_fast_service import CloudHubService
 from .qso_manager_activity import QSOManagerActivityStore
 from .qso_manager_workspace import QSOManagerWorkspace
 from .integrity_service import IntegrityStore, _failure_type
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class QSOManagerBulkJobManager:
@@ -24,14 +27,14 @@ class QSOManagerBulkJobManager:
 
     @classmethod
     def _now(cls) -> str:
-        return datetime.now(timezone.utc).isoformat()
+        return datetime.now(UTC).isoformat()
 
     @classmethod
     def _persist(cls, job: Dict[str, Any]) -> None:
         try:
             IntegrityStore().save_bulk_job(job)
         except Exception:
-            pass
+            logger.warning("Could not persist bulk job %s", job.get("job_id"), exc_info=True)
 
     @classmethod
     def _set(cls, job_id: str, **changes: Any) -> None:
@@ -149,7 +152,7 @@ class QSOManagerBulkJobManager:
                     IntegrityStore().record_corrections(audit_pending)
                     audit_pending.clear()
                 except Exception:
-                    pass
+                    logger.warning("Could not record %d correction audit entries", len(audit_pending), exc_info=True)
 
         try:
             hub = CloudHubService()
@@ -165,7 +168,6 @@ class QSOManagerBulkJobManager:
                 from .integrity_service import IntegrityService
                 if IntegrityService(workspace=workspace).signature() != expected_signature:
                     raise RuntimeError("Os snapshots mudaram desde a aprovação do plano; correção cancelada")
-            total = max(1, int(job.get("actionable") or 1))
 
             for logical_id in logical_ids:
                 if expected_signature and IntegrityService(workspace=workspace).signature() != expected_signature:
@@ -286,7 +288,7 @@ class QSOManagerBulkJobManager:
                     try:
                         IntegrityStore().provider_result(target or source or "", str(exc))
                     except Exception:
-                        pass
+                        logger.warning("Could not record provider failure", exc_info=True)
 
                 processed += 1
                 if len(audit_pending) >= 50:
@@ -324,7 +326,7 @@ class QSOManagerBulkJobManager:
                             try:
                                 IntegrityStore().provider_result(provider, "Re-sync failed: " + str(exc))
                             except Exception:
-                                pass
+                                logger.warning("Could not record re-sync failure for %s", provider, exc_info=True)
                 QSOManagerWorkspace.invalidate_cache()
 
             status = "succeeded" if failed == 0 else "completed_with_errors"

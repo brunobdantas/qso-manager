@@ -87,7 +87,6 @@ def test_safe_update_by_uuid_preserves_other_fields(db):
     # Get the original QSO
     original_qso = db.query(LogicalQSO).filter(LogicalQSO.uuid == "test-uuid-safe").first()
     original_callsign = original_qso.callsign
-    original_grid = original_qso.grid if hasattr(original_qso, 'grid') else None
     original_freq = original_qso.freq_hz
     
     # Apply update only to county

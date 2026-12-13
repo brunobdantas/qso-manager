@@ -3,15 +3,15 @@
 import os
 import json
 import hashlib
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
 
 from ..models.models import (
-    Backup, LogicalQSO, NormalizedQSO, Source, AuditEvent, AuditOperation
+    Backup, LogicalQSO, AuditEvent, AuditOperation
 )
-from ..core.config import settings
 from ..core.runtime import backup_dir
+from ..core.clock import utc_now
 
 
 class BackupService:
@@ -44,7 +44,7 @@ class BackupService:
         Returns:
             Dict with backup info including file_path
         """
-        timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+        timestamp = utc_now().strftime("%Y%m%d_%H%M%S")
 
         if backup_type == "adif":
             return self._create_adif_backup(timestamp, description)
@@ -62,7 +62,7 @@ class BackupService:
 
         backup_data = {
             "backup_type": "full",
-            "created_at": datetime.utcnow().isoformat(),
+            "created_at": utc_now().isoformat(),
             "version": "1.0.0",
             "record_count": len(logical_qsos),
             "description": description,
@@ -114,8 +114,8 @@ class BackupService:
             record_count=len(logical_qsos),
             checksum=checksum,
             description=description,
-            created_at=datetime.utcnow(),
-            expires_at=datetime.utcnow() + timedelta(days=30),
+            created_at=utc_now(),
+            expires_at=utc_now() + timedelta(days=30),
         )
         self.db.add(backup)
         self._log_audit(backup, "success")
@@ -165,8 +165,8 @@ class BackupService:
             record_count=len(logical_qsos),
             checksum=checksum,
             description=description,
-            created_at=datetime.utcnow(),
-            expires_at=datetime.utcnow() + timedelta(days=30),
+            created_at=utc_now(),
+            expires_at=utc_now() + timedelta(days=30),
         )
         self.db.add(backup)
         self._log_audit(backup, "success")

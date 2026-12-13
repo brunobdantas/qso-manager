@@ -7,12 +7,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 import sqlite3
 import threading
-import time
 from collections import defaultdict
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -28,7 +26,7 @@ _LOCK = threading.RLock()
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _hash(*items: Any) -> str:
@@ -333,7 +331,7 @@ class IntegrityService:
                 by_key[(q.call, q.date, q.band)].append(q)
             near_by_provider[p] = by_key
         reference_present = summaries["QRZ"].get("downloaded_at") is not None
-        fresh_cutoff = datetime.now(timezone.utc) - timedelta(hours=48)
+        fresh_cutoff = datetime.now(UTC) - timedelta(hours=48)
         def is_stale(timestamp):
             if not timestamp:
                 return True

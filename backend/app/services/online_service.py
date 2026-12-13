@@ -10,7 +10,7 @@ import threading
 from typing import Any, Dict, List, Optional
 
 from ..adapters.cloud_logs import PROVIDERS, CloudProviderError, records_to_adif
-from ..adapters.online_v8 import EQSLInboxAdapter, HRDLogCloudAdapter, LoTWConfirmationAdapter
+from ..adapters.online_providers import EQSLInboxAdapter, HRDLogCloudAdapter, LoTWConfirmationAdapter
 from ..adif.parser import ADIFParser
 from ..core.version import __version__
 from .advanced_analysis_service import AdvancedAnalysisService
@@ -25,7 +25,7 @@ from .qso_manager_workspace import QSOManagerWorkspace
 PROVIDERS["HRDLOG"] = HRDLogCloudAdapter
 
 
-class V8OnlineService:
+class OnlineService:
     LOG_PROVIDERS = ("QRZ", "WRL", "CLUBLOG", "EQSL", "HRDLOG")
     _provider_sync_locks_guard = threading.Lock()
     _provider_sync_locks: Dict[str, threading.Lock] = {}
@@ -66,7 +66,7 @@ class V8OnlineService:
     @staticmethod
     def _normalize_provider(provider: str) -> str:
         name = str(provider or "").strip().upper()
-        if name not in V8OnlineService.DISPLAY_ORDER:
+        if name not in OnlineService.DISPLAY_ORDER:
             raise CloudProviderError(f"Unsupported provider: {provider}")
         return name
 

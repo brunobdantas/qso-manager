@@ -12,15 +12,18 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any, Callable, Dict, Optional
 
 from .qso_manager_workspace import QSOManagerWorkspace
-from .v9_product_service import V9ProductService
+from .product_service import ProductService
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 class ParallelSyncCoordinator:
@@ -30,7 +33,7 @@ class ParallelSyncCoordinator:
 
     def __init__(
         self,
-        service_factory: Callable[[], V9ProductService] = V9ProductService,
+        service_factory: Callable[[], ProductService] = ProductService,
         max_workers: int = 6,
     ) -> None:
         self.service_factory = service_factory
@@ -177,7 +180,7 @@ class ParallelSyncCoordinator:
 
         try:
             service = self.service_factory()
-            if provider == "WRL" and isinstance(service, V9ProductService):
+            if provider == "WRL" and isinstance(service, ProductService):
                 result = service.sync(provider, progress=lambda pages, records, elapsed: self._update_progress(job_id, provider, pages, records, elapsed))
             else:
                 result = service.sync(provider)
@@ -228,7 +231,7 @@ class ParallelSyncCoordinator:
             from .integrity_service import IntegrityStore
             IntegrityStore().provider_result(provider, None if ok else (result.get("error") or "Erro na atualização"))
         except Exception:
-            pass
+            logger.warning("Could not record sync result for %s", provider, exc_info=True)
 
     def _trim_history_locked(self) -> None:
         if len(self._jobs) <= self.MAX_HISTORY:
