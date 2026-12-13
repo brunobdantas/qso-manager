@@ -48,7 +48,9 @@
 
 # Changelog
 
-## [Não lançado]
+## [2.0.0] - 2026-12-13
+
+Versão de modernização: interface nova, temas, base de código renovada e backup automático antes de atualizar o banco. Bancos da 1.1.x são atualizados sozinhos na primeira abertura, com cópia de segurança prévia.
 
 ### Mobile com o visual novo
 

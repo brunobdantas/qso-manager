@@ -5,9 +5,19 @@
 [![Integrations](https://github.com/brunobdantas/qso-manager/actions/workflows/release3-integrations.yml/badge.svg)](https://github.com/brunobdantas/qso-manager/actions/workflows/release3-integrations.yml)
 [![Windows](https://github.com/brunobdantas/qso-manager/actions/workflows/release4-windows-installer.yml/badge.svg)](https://github.com/brunobdantas/qso-manager/actions/workflows/release4-windows-installer.yml)
 
-**PU2BRU QSO Manager v1.1.3** é um gerenciador local-first para radioamadorismo que consolida, compara e reconcilia QSOs entre múltiplos logbooks, com foco em integridade de dados e escritas remotas auditáveis.
+**PU2BRU QSO Manager v2.0.0** é um gerenciador local-first para radioamadorismo que consolida, compara e reconcilia QSOs entre múltiplos logbooks, com foco em integridade de dados e escritas remotas auditáveis.
 
-> **Status:** Windows 11 é o alvo de produção da v1.1.3. O aplicativo Android é um companion em preview e não executa as rotinas remotas de CRUD.
+> **Status:** Windows 11 é o alvo de produção da v2.0.0. O aplicativo Android é um companion em preview e não executa as rotinas remotas de CRUD.
+
+## Novidades v2.0.0 — interface nova e base modernizada
+
+- **Interface redesenhada:** Painel com o estado do log, novo Log virtualizado para dezenas de milhares de QSOs, Conciliação unificada (fila + integridade) e paleta de comandos `Ctrl+K`.
+- **Temas escuro, claro e alto contraste**, seguindo o tema do Windows por padrão; ícones e fontes embutidos, sem depender de internet.
+- **Barra de status, notificações e telas de carregamento:** estado de cada fonte sempre visível, avisos que somem sozinhos e esqueletos no lugar de “Carregando…”.
+- **Backup automático antes de atualizar o banco:** cópia verificada em `backups/pre-migration`; se a cópia falhar, nada é alterado.
+- **Banco versionado com Alembic:** bancos das versões anteriores são adotados automaticamente, sem perda de dados.
+- **App Android com o visual novo**, nos mesmos temas do desktop.
+- Código: TypeScript gradual com tipos gerados da API, integradores de QRZ e eQSL unificados, Ruff, testes de interface (Vitest e Playwright).
 
 ## Novidades v1.1.3 — CRUD auditado dos logbooks
 
