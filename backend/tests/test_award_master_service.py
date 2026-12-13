@@ -655,7 +655,7 @@ def test_lotw_only_near_duplicate_collapses_into_unique_reconciled_qso():
     assert "COLLAPSED_INTO_RECONCILED_QSO" in audit
 
 
-def test_lotw_only_near_duplicate_is_preserved_when_reverse_match_is_not_unique():
+def test_repeated_lotw_uploads_of_a_reconciled_qso_join_it():
     qrz = adif(adif_record(
         CALL="W1ABC", QSO_DATE="20260930", TIME_ON="120000", BAND="10M",
         MODE="FT8", FREQ="28.0740", DXCC="291",
@@ -677,10 +677,11 @@ def test_lotw_only_near_duplicate_is_preserved_when_reverse_match_is_not_unique(
 
     result = AwardMasterService().build(qrz, lotw)
 
-    assert result["report"]["merge"]["master_records"] == 3
-    assert result["report"]["merge"]["lotw_only"] == 2
-    assert result["report"]["merge"]["lotw_near_duplicates_collapsed"] == 0
-    assert result["report"]["data_quality"].get("lotw_only_near_duplicate_collapsed", 0) == 0
+    # Three confirmed LoTW rows 30 and 40 seconds apart are one QSO uploaded
+    # three times: both extra rows join the reconciled QSO.
+    assert result["report"]["merge"]["master_records"] == 1
+    assert result["report"]["merge"]["lotw_near_duplicates_collapsed"] == 2
+    assert result["report"]["data_quality"]["lotw_only_near_duplicate_collapsed"] == 2
 
 
 def test_lotw_only_near_duplicate_is_preserved_when_it_has_two_reconciled_candidates():
@@ -715,3 +716,149 @@ def test_lotw_only_near_duplicate_is_preserved_when_it_has_two_reconciled_candid
     assert result["report"]["merge"]["lotw_only"] == 1
     assert result["report"]["merge"]["lotw_near_duplicates_collapsed"] == 0
 
+
+
+# --- UltimateAAC import fixes (v2.0.0 export review) ---------------------------
+
+
+def test_lotw_confirmation_never_reads_as_paper_qsl():
+    qrz = adif(adif_record(
+        CALL="SQ4OJD", QSO_DATE="20150808", TIME_ON="184300", BAND="10M", MODE="PSK31",
+        FREQ="28.12", QSL_RCVD="N",
+    ))
+    lotw = adif(
+        adif_record(
+            CALL="SQ4OJD", QSO_DATE="20150808", TIME_ON="184300", BAND="10M", MODE="PSK",
+            SUBMODE="PSK31", FREQ="28.12", QSL_RCVD="Y", QSLRDATE="20260120",
+        ),
+        adif_record(
+            CALL="KK4KHS", QSO_DATE="20150809", TIME_ON="131600", BAND="20M", MODE="PSK",
+            SUBMODE="PSK31", FREQ="14.07", QSL_RCVD="Y", QSLRDATE="20260514",
+        ),
+    )
+
+    output = AwardMasterService().build(qrz, lotw)["content"]
+    records = output.split("<EOR>")
+
+    paired = next(r for r in records if "SQ4OJD" in r)
+    assert "<QSL_RCVD:1>N" in paired
+    assert "<QSLRDATE:" not in paired
+    assert "<LOTW_QSL_RCVD:1>Y" in paired
+    assert "<LOTW_QSLRDATE:8>20260120" in paired
+
+    lotw_only = next(r for r in records if "KK4KHS" in r)
+    assert "<QSL_RCVD:" not in lotw_only
+    assert "<QSLRDATE:" not in lotw_only
+    assert "<LOTW_QSL_RCVD:1>Y" in lotw_only
+    assert "<LOTW_QSLRDATE:8>20260514" in lotw_only
+
+
+def test_repeated_lotw_upload_joins_the_strictly_nearest_reconciled_qso():
+    qrz = adif(
+        adif_record(CALL="SQ4OJD", QSO_DATE="20150808", TIME_ON="184300", BAND="10M", MODE="PSK31", FREQ="28.12"),
+        adif_record(CALL="SQ4OJD", QSO_DATE="20150808", TIME_ON="184500", BAND="10M", MODE="PSK31", FREQ="28.12"),
+    )
+    lotw = adif(
+        adif_record(CALL="SQ4OJD", QSO_DATE="20150808", TIME_ON="184300", BAND="10M", MODE="PSK31", FREQ="28.12"),
+        adif_record(CALL="SQ4OJD", QSO_DATE="20150808", TIME_ON="184500", BAND="10M", MODE="PSK31", FREQ="28.12"),
+        adif_record(CALL="SQ4OJD", QSO_DATE="20150808", TIME_ON="184332", BAND="10M", MODE="PSK31", FREQ="28.12"),
+    )
+
+    result = AwardMasterService().build(qrz, lotw)
+
+    assert result["report"]["merge"]["master_records"] == 2
+    assert result["report"]["merge"]["lotw_near_duplicates_collapsed"] == 1
+    assert "<TIME_ON:6>184332" not in result["content"]
+
+
+def test_usb_in_qrz_matches_ssb_in_lotw_and_repeated_upload_is_collapsed():
+    qrz = adif(adif_record(
+        CALL="CX6AV", QSO_DATE="20260124", TIME_ON="170800", BAND="10m", MODE="USB", FREQ="28.487",
+    ))
+    lotw = adif(
+        adif_record(CALL="CX6AV", QSO_DATE="20260124", TIME_ON="170800", BAND="10M", MODE="SSB", FREQ="28.487"),
+        adif_record(CALL="CX6AV", QSO_DATE="20260124", TIME_ON="170858", BAND="10M", MODE="SSB", FREQ="28.487"),
+    )
+
+    result = AwardMasterService().build(qrz, lotw)
+
+    assert result["report"]["merge"]["matched_pairs"] == 1
+    assert result["report"]["merge"]["master_records"] == 1
+    assert "<MODE:3>SSB" in result["content"]
+    assert "<SUBMODE:3>USB" in result["content"]
+
+
+def test_lotw_only_repeated_uploads_collapse_into_the_confirmed_one():
+    qrz = adif(adif_record(CALL="PY2AAA", QSO_DATE="20260101", TIME_ON="100000", BAND="15M", MODE="FT8", FREQ="21.074"))
+    lotw = adif(
+        adif_record(CALL="PY2AAA", QSO_DATE="20260101", TIME_ON="100000", BAND="15M", MODE="FT8", FREQ="21.074"),
+        adif_record(CALL="LU1XYZ", QSO_DATE="20260201", TIME_ON="120000", BAND="15M", MODE="FT8", FREQ="21.074"),
+        adif_record(
+            CALL="LU1XYZ", QSO_DATE="20260201", TIME_ON="120045", BAND="15M", MODE="FT8", FREQ="21.074",
+            QSL_RCVD="Y", QSLRDATE="20260202",
+        ),
+    )
+
+    result = AwardMasterService().build(qrz, lotw)
+    lu = [r for r in result["content"].split("<EOR>") if "LU1XYZ" in r]
+
+    assert len(lu) == 1
+    assert "<TIME_ON:6>120045" in lu[0]
+    assert "<LOTW_QSL_RCVD:1>Y" in lu[0]
+    assert result["report"]["data_quality"]["lotw_only_repeated_upload_collapsed"] == 1
+
+
+def test_text_is_repaired_and_written_as_ascii_and_corrupt_state_is_dropped():
+    name = "LABRE Liga de Amadores Brasileiros de Rádio Emissão".encode("utf-8").decode("latin-1")
+    qrz = adif(adif_record(
+        CALL="ZZ80DF", QSO_DATE="20140221", TIME_ON="200000", BAND="10M", MODE="SSB", FREQ="28.5",
+        NAME=name, QTH="Brasília", STATE="SÃ",
+    ))
+    lotw = adif(adif_record(CALL="ZZ80DF", QSO_DATE="20140221", TIME_ON="200000", BAND="10M", MODE="SSB", FREQ="28.5"))
+
+    result = AwardMasterService().build(qrz, lotw)
+    output = result["content"]
+
+    assert output.isascii()
+    assert "<NAME:51>LABRE Liga de Amadores Brasileiros de Radio Emissao" in output
+    assert "<QTH:8>Brasilia" in output
+    assert "<STATE:" not in output
+    rows = AwardMasterService().audit_csv(result)
+    assert "STATE" in rows and "omitido" in rows
+
+
+def test_mojibake_cut_in_the_middle_of_a_character_is_trimmed():
+    cut = "Gyõr".encode("utf-8").decode("latin-1")[:3]  # "GyÃ"
+    assert AwardMasterService._repair_mojibake(cut) == "Gy"
+    assert AwardMasterService._repair_mojibake("Ãngelo") == "Ãngelo"
+
+
+def test_modes_are_written_as_adif_mode_and_submode():
+    qrz = adif(
+        adif_record(CALL="K1AAA", QSO_DATE="20260101", TIME_ON="100000", BAND="10M", MODE="FT4", FREQ="28.180"),
+        adif_record(CALL="K1BBB", QSO_DATE="20260101", TIME_ON="110000", BAND="2M", MODE="DSTAR", FREQ="145.5"),
+        adif_record(CALL="K1CCC", QSO_DATE="20260101", TIME_ON="120000", BAND="10M", MODE="PSK63", FREQ="28.12"),
+    )
+    lotw = adif(adif_record(CALL="K1AAA", QSO_DATE="20260101", TIME_ON="100000", BAND="10M", MODE="MFSK", SUBMODE="FT4", FREQ="28.180"))
+
+    result = AwardMasterService().build(qrz, lotw)
+    records = {r.split("<CALL:5>")[1][:5]: r for r in result["content"].split("<EOR>") if "<CALL:5>" in r}
+
+    assert "<MODE:4>MFSK" in records["K1AAA"] and "<SUBMODE:3>FT4" in records["K1AAA"]
+    assert "<MODE:12>DIGITALVOICE" in records["K1BBB"] and "<SUBMODE:5>DSTAR" in records["K1BBB"]
+    assert "<MODE:3>PSK" in records["K1CCC"] and "<SUBMODE:5>PSK63" in records["K1CCC"]
+    assert result["report"]["coverage"]["master"]["ft4_10m_states"] == 0  # no state, but still FT4
+
+
+def test_frequency_outside_the_band_is_dropped_and_audited():
+    qrz = adif(adif_record(CALL="KD7CYB", QSO_DATE="20261008", TIME_ON="150000", BAND="10m", MODE="FT8", FREQ="21.074"))
+    lotw = adif(adif_record(
+        CALL="KD7CYB", QSO_DATE="20261008", TIME_ON="150000", BAND="10M", MODE="FT8", FREQ="21.074", QSL_RCVD="Y",
+    ))
+
+    result = AwardMasterService().build(qrz, lotw)
+
+    assert "<FREQ:" not in result["content"]
+    assert "<BAND:3>10m" in result["content"] or "<BAND:3>10M" in result["content"]
+    assert result["report"]["data_quality"]["frequency_outside_band_removed"] == 1
+    assert "fora da banda 10M" in AwardMasterService().audit_csv(result)

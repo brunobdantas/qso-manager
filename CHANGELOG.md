@@ -48,6 +48,16 @@
 
 # Changelog
 
+## [2.0.1] - 2026-12-13
+
+### Master ADIF para o UltimateAAC
+
+- A confirmação do LoTW chega nos campos `LOTW_QSL_RCVD`/`LOTW_QSLRDATE` e nunca mais como cartão recebido (`QSL_RCVD`/`QSLRDATE`). Datas de QSL só saem quando o status correspondente indica recebido ou enviado, como pede o ADIF.
+- O mesmo QSO enviado mais de uma vez ao LoTW é unido ao QSO reconciliado mais próximo (quando ele é o único mais próximo) ou à cópia confirmada. USB/LSB do QRZ casa com SSB do LoTW.
+- Texto com acentos corrompidos (UTF-8 lido como Latin-1) é reparado, e todo o arquivo é gravado em ASCII, como o formato ADI exige; estados e condados corrompidos são omitidos e registrados na auditoria.
+- Modos gravados como MODE + SUBMODE do ADIF (USB/LSB → SSB, FT4/JS8/MFSK16 → MFSK, DSTAR → DIGITALVOICE, PSK31/63/125 → PSK).
+- Frequência fora da banda do QSO é omitida, mantendo a banda, e registrada na auditoria.
+
 ## [2.0.0] - 2026-12-13
 
 Versão de modernização: interface nova, temas, base de código renovada e backup automático antes de atualizar o banco. Bancos da 1.1.x são atualizados sozinhos na primeira abertura, com cópia de segurança prévia.
