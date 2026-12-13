@@ -2,7 +2,7 @@ import httpx
 import pytest
 
 from app.adapters.cloud_logs import CloudProviderError
-from app.adapters.eqsl_cloud import EQSLCloudAdapterV510
+from app.adapters.eqsl_cloud import EQSLCloudAdapter
 
 
 def _record(call: str, date: str = "20260904", time: str = "123900") -> str:
@@ -27,7 +27,7 @@ def test_eqsl_html_control_page_follows_generated_adi_and_ignores_embedded_adif_
             return httpx.Response(200, text=adif, headers={"content-type": "text/plain"})
         raise AssertionError(str(request.url))
 
-    adapter = EQSLCloudAdapterV510(
+    adapter = EQSLCloudAdapter(
         {"username": "PU2BRU", "password": "secret"},
         client=httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True),
     )
@@ -45,7 +45,7 @@ def test_eqsl_rejects_generated_file_when_reported_count_does_not_match():
             return httpx.Response(200, text=html_page, headers={"content-type": "text/html"})
         return httpx.Response(200, text=_record("K1ABC"), headers={"content-type": "text/plain"})
 
-    adapter = EQSLCloudAdapterV510(
+    adapter = EQSLCloudAdapter(
         {"username": "PU2BRU", "password": "secret"},
         client=httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True),
     )
@@ -61,7 +61,7 @@ def test_eqsl_accepts_direct_adif_response():
     def handler(request):
         return httpx.Response(200, text=adif, headers={"content-type": "text/plain"})
 
-    adapter = EQSLCloudAdapterV510(
+    adapter = EQSLCloudAdapter(
         {"username": "PU2BRU", "password": "secret"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
@@ -74,7 +74,7 @@ def test_eqsl_reports_authentication_failure_from_html_page():
     def handler(request):
         return httpx.Response(200, text="<html><body>You are not yet logged in</body></html>", headers={"content-type": "text/html"})
 
-    adapter = EQSLCloudAdapterV510(
+    adapter = EQSLCloudAdapter(
         {"username": "PU2BRU", "password": "bad"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )

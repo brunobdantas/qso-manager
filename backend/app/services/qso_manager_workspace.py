@@ -14,7 +14,8 @@ import unicodedata
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from ..adapters.cloud_logs import PROVIDERS, records_to_adif
+from ..adapters.cloud_logs import records_to_adif
+from ..adapters.providers import PROVIDERS
 from ..adif.parser import is_swl_record
 from .cloud_hub_fast_service import CloudHubService
 from .fast_adif_comparison_service import FastADIFComparisonService

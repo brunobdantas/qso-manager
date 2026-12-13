@@ -23,7 +23,7 @@ import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from ..adapters.cloud_logs import CloudProviderError
-from ..adapters.qrz_cloud import QRZCloudAdapterV501
+from ..adapters.qrz_cloud import QRZCloudAdapter
 from ..adif.parser import ADIFParser
 from .cloud_snapshot_store import CloudSnapshotStore
 from .credential_store import CredentialStore
@@ -58,11 +58,11 @@ class EqslQrzSyncService:
         self,
         credentials: Optional[CredentialStore] = None,
         snapshots: Optional[CloudSnapshotStore] = None,
-        adapter_factory: Optional[Callable[[Dict[str, Any]], QRZCloudAdapterV501]] = None,
+        adapter_factory: Optional[Callable[[Dict[str, Any]], QRZCloudAdapter]] = None,
     ) -> None:
         self.credentials = credentials or CredentialStore()
         self.snapshots = snapshots or CloudSnapshotStore()
-        self._adapter_factory = adapter_factory or (lambda creds: QRZCloudAdapterV501(creds))
+        self._adapter_factory = adapter_factory or (lambda creds: QRZCloudAdapter(creds))
         self._adif = ADIFParser()
 
     @staticmethod

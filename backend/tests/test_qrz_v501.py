@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from app.adapters.cloud_logs import CloudProviderError
-from app.adapters.qrz_cloud import QRZCloudAdapterV501
+from app.adapters.qrz_cloud import QRZCloudAdapter
 
 
 def _record(logid: int, call: str = "K1ABC") -> str:
@@ -27,7 +27,7 @@ def test_qrz_v505_validates_connection_with_status():
         seen.update(_form(request))
         return httpx.Response(200, text="RESULT=OK&DATA=QSOS%3D21672")
 
-    adapter = QRZCloudAdapterV501(
+    adapter = QRZCloudAdapter(
         {"api_key": "ABCD-0000-1111-2222"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
@@ -52,7 +52,7 @@ def test_qrz_v505_uses_canonical_all_only_for_full_download():
             text="RESULT=OK&COUNT=2&LOGIDS=123,456&ADIF=" + quote_plus(adif),
         )
 
-    adapter = QRZCloudAdapterV501(
+    adapter = QRZCloudAdapter(
         {"api_key": "ABCD-0000-1111-2222"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
@@ -76,7 +76,7 @@ def test_qrz_v505_decodes_double_encoded_direct_adif():
             text="RESULT=OK&COUNT=1&LOGIDS=123&ADIF=" + quote_plus(quote_plus(adif)),
         )
 
-    adapter = QRZCloudAdapterV501(
+    adapter = QRZCloudAdapter(
         {"api_key": "ABCD-0000-1111-2222"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
@@ -101,7 +101,7 @@ def test_qrz_v505_falls_back_to_exact_documented_paging_when_all_fails():
             text="RESULT=OK&COUNT=1&LOGIDS=123&ADIF=" + quote_plus(adif),
         )
 
-    adapter = QRZCloudAdapterV501(
+    adapter = QRZCloudAdapter(
         {"api_key": "ABCD-0000-1111-2222"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
@@ -114,7 +114,7 @@ def test_qrz_v505_falls_back_to_exact_documented_paging_when_all_fails():
 
 def test_qrz_v505_paging_advances_from_response_logids():
     calls = []
-    adapter = QRZCloudAdapterV501(
+    adapter = QRZCloudAdapter(
         {"api_key": "ABCD-0000-1111-2222"},
         client=None,
     )
@@ -151,7 +151,7 @@ def test_qrz_v505_reports_both_read_failures_without_blame_on_valid_key():
             return httpx.Response(200, text="RESULT=OK&DATA=QSOS%3D21672")
         return httpx.Response(200, text="RESULT=FAIL")
 
-    adapter = QRZCloudAdapterV501(
+    adapter = QRZCloudAdapter(
         {"api_key": "ABCD-0000-1111-2222"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
@@ -176,7 +176,7 @@ def test_qrz_v505_rejects_direct_incomplete_download_and_preserves_snapshot():
             return httpx.Response(200, text="RESULT=OK&COUNT=1&LOGIDS=123&ADIF=" + quote_plus(adif))
         return httpx.Response(200, text="RESULT=FAIL")
 
-    adapter = QRZCloudAdapterV501(
+    adapter = QRZCloudAdapter(
         {"api_key": "ABCD-0000-1111-2222"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
@@ -193,7 +193,7 @@ def test_qrz_v505_removes_accidental_whitespace_from_pasted_key():
         captured.update(_form(request))
         return httpx.Response(200, text="RESULT=OK&DATA=QSOS%3D0")
 
-    adapter = QRZCloudAdapterV501(
+    adapter = QRZCloudAdapter(
         {"api_key": "  ABCD-0000-1111-2222\r\n"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
@@ -211,7 +211,7 @@ def test_qrz_read_retries_transient_server_failure(monkeypatch):
         return httpx.Response(200, text="RESULT=OK&DATA=QSOS%3D10")
 
     monkeypatch.setattr("app.adapters.qrz_cloud.time.sleep", lambda _: None)
-    adapter = QRZCloudAdapterV501(
+    adapter = QRZCloudAdapter(
         {"api_key": "ABCD-0000-1111-2222"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
@@ -228,7 +228,7 @@ def test_qrz_insert_never_retries_ambiguous_write_failure(monkeypatch):
         return httpx.Response(503, text="temporarily unavailable")
 
     monkeypatch.setattr("app.adapters.qrz_cloud.time.sleep", lambda _: None)
-    adapter = QRZCloudAdapterV501(
+    adapter = QRZCloudAdapter(
         {"api_key": "ABCD-0000-1111-2222"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )

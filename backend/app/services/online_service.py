@@ -9,7 +9,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import threading
 from typing import Any, Dict, List, Optional
 
-from ..adapters.cloud_logs import PROVIDERS, CloudProviderError, records_to_adif
+from ..adapters.cloud_logs import CloudProviderError, records_to_adif
+from ..adapters.providers import PROVIDERS
 from ..adapters.online_providers import EQSLInboxAdapter, HRDLogCloudAdapter, LoTWConfirmationAdapter
 from ..adif.parser import ADIFParser
 from ..core.version import __version__
@@ -20,9 +21,6 @@ from .credential_store import CredentialStore
 from .fast_adif_comparison_service import FastADIFComparisonService
 from .qso_manager_workspace import QSOManagerWorkspace
 
-# Shared registry: this lets the existing workspace understand HRDLog presence
-# without pretending that HRDLog exposes a full-log read API.
-PROVIDERS["HRDLOG"] = HRDLogCloudAdapter
 
 
 class OnlineService:
@@ -161,7 +159,7 @@ class OnlineService:
             return EQSLInboxAdapter(creds)
         if provider == "HRDLOG":
             return HRDLogCloudAdapter(creds)
-        from ..adapters.cloud_logs import adapter_for
+        from ..adapters.providers import adapter_for
         return adapter_for(provider, creds)
 
     def test(self, provider: str) -> Dict[str, Any]:
