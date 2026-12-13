@@ -1,4 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
+
+const VERSION = readFileSync(
+  new URL('../../VERSION', import.meta.url),
+  'utf8',
+).trim()
 
 const AREAS = [
   'Painel',
@@ -31,7 +37,7 @@ test('every area opens without a runtime error on an empty install', async ({
 
 test('the desktop UI reports the canonical version', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByText(/1\.1\.3/).first()).toBeVisible()
+  await expect(page.getByText(VERSION, { exact: false }).first()).toBeVisible()
 })
 
 test('the theme toggle switches and remembers the theme', async ({ page }) => {

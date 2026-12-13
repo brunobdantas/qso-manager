@@ -3,6 +3,7 @@ name: Build · Android Preview
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -26,6 +27,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+
+      # Caches Gradle dependencies between runs so each build does not
+      # download everything again from Maven Central (which answers 429).
+      - uses: gradle/actions/setup-gradle@v4
 
       - name: Verify preinstalled Android SDK
         shell: bash
@@ -104,3 +109,31 @@ jobs:
           path: dist-android/PU2BRU-QSO-Manager-v${{ env.MOBILE_VERSION }}-Android-preview.apk
           if-no-files-found: error
           retention-days: 30
+
+  publish-release:
+    needs: build-android
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches VERSION
+        shell: bash
+        run: |
+          VERSION=$(cat VERSION)
+          test "${{ github.ref_name }}" = "v$VERSION" || { echo "Tag ${{ github.ref_name }} does not match VERSION $VERSION"; exit 1; }
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: PU2BRU-QSO-Manager-Android
+          path: release-files
+
+      - name: Attach files to the GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: QSO Manager ${{ github.ref_name }}
+          files: release-files/*.apk
+          fail_on_unmatched_files: true

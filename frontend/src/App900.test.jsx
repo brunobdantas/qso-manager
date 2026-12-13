@@ -4,6 +4,7 @@ import { render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App900 from './App900.jsx'
 import { NAV } from './lib/constants.ts'
+import { VERSION } from './lib/version.js'
 
 function stubBackend() {
   const fetch = vi.fn((path) => {
@@ -51,6 +52,8 @@ describe('App900 shell', () => {
     const paths = fetch.mock.calls.map(([path]) => path)
     expect(paths).toContain('/api/product/status')
     expect(paths).toContain('/api/product/sync-all/active')
-    expect(screen.getAllByText(/1\.1\.3/).length).toBeGreaterThan(0)
+    expect(
+      screen.getAllByText(VERSION, { exact: false }).length,
+    ).toBeGreaterThan(0)
   })
 })
