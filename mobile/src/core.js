@@ -70,13 +70,45 @@ export function evidence(a,b){
   const kind=td==null?(mc?'auto':'review'):(td<=60&&mc?'auto':'review')
   return {kind,timeDiffSeconds:td,freqDiffHz:fd==null?null:Math.round(fd*1e6),modeCompatible:mc,score:Math.round(score)}
 }
+function isSwlRecord(record){
+  const call=upper(record?.CALL)
+  return ['SWL','APP_EQSL_SWL'].some(k=>['Y','YES','TRUE','1'].includes(upper(record?.[k]))) ||
+    /(?:^|\/)SWL(?:$|\/|-|\d)|^[A-Z0-9]{1,3}\d{2,}SWL$|^[A-Z]{1,2}\d*-\d+(?:-[A-Z0-9]+)?$/i.test(call)
+}
+
 export function matchRecords(leftRecords,rightRecords,leftName='A',rightName='B'){
   const a=leftRecords.map((r,i)=>normalize(r,i,leftName)), b=rightRecords.map((r,i)=>normalize(r,i,rightName))
+  const swlOutbox=leftName==='QRZ'&&rightName==='EQSL'
+  const normal=swlOutbox?b.filter(r=>!isSwlRecord(r.raw)):b
   const candidates=[], reviews=[]
-  for(const l of a)for(const r of b){const e=evidence(l,r);if(!e)continue;(e.kind==='auto'?candidates:reviews).push({l,r,e})}
+  for(const l of a)for(const r of normal){const e=evidence(l,r);if(!e)continue;(e.kind==='auto'?candidates:reviews).push({l,r,e})}
   candidates.sort((x,y)=>(x.e.timeDiffSeconds??9999)-(y.e.timeDiffSeconds??9999)||y.e.score-x.e.score)
   const usedA=new Set(),usedB=new Set(),matches=[]
   for(const c of candidates){if(usedA.has(c.l.index)||usedB.has(c.r.index))continue;usedA.add(c.l.index);usedB.add(c.r.index);matches.push(c)}
+  if(swlOutbox){
+    // Same-minute reciprocal uniqueness, after ordinary OutBox matches.
+    const key=q=>q.call&&q.date&&q.band&&q.mode&&q.seconds!=null?
+      [q.call,q.date,q.band,q.mode,Math.floor(q.seconds/60)].join('|'):null
+    const buckets=new Map(), edges=new Map(), reverse=new Map()
+    for(const l of a){const k=key(l);if(k){if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(l)}}
+    for(const r of b.filter(q=>isSwlRecord(q.raw))){
+      const k=key(r);if(!k)continue
+      const found=[]
+      for(const l of buckets.get(k)||[]){
+        const e=evidence(l,r)
+        if(e?.kind!=='auto'||(e.freqDiffHz!=null&&e.freqDiffHz>3000))continue
+        found.push({l,r,e:{...e,swlOutboxPresence:true}})
+        reverse.set(l.index,(reverse.get(l.index)||0)+1)
+      }
+      edges.set(r.index,found)
+    }
+    for(const found of edges.values()){
+      if(found.length!==1)continue
+      const c=found[0]
+      if(usedA.has(c.l.index)||reverse.get(c.l.index)!==1)continue
+      usedA.add(c.l.index);usedB.add(c.r.index);matches.push(c)
+    }
+  }
   return {matches,unmatchedLeft:a.filter(x=>!usedA.has(x.index)),unmatchedRight:b.filter(x=>!usedB.has(x.index)),reviews}
 }
 const diffFields=[['RST_SENT','RST enviado'],['RST_RCVD','RST recebido'],['GRIDSQUARE','Grid'],['STATE','Estado'],['CNTY','County'],['COUNTRY','País']]
@@ -111,7 +143,7 @@ export function consolidate(datasets,activeSources=['QRZ','WRL','CLUBLOG','EQSL'
     const m=matchRecords(qrz,right,'QRZ',source)
     for(const pair of m.matches){if(refs[pair.l.index])refs[pair.l.index][source]=pair.r.index}
     for(const r of m.unmatchedRight){
-      if(source==='EQSL'&&/^(?:SWL(?:\d|-|$)|[A-Z0-9]{1,3}\d{2,}SWL$|[A-Z]{1,2}\d*-\d+(?:-[A-Z0-9]+)?$)|\/SWL(?:$|\/)/i.test(r.call||''))continue
+      if(source==='EQSL'&&isSwlRecord(r.raw))continue
       let joined=false
       for(const node of orphans){
         const firstSource=Object.keys(node)[0], firstIndex=node[firstSource]
