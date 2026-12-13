@@ -1,0 +1,273 @@
+import React, { useState } from 'react'
+import {
+  Badge,
+  Button,
+  Card,
+  Empty,
+  Notice,
+  PageHead,
+} from '../components/ui.jsx'
+import { api } from '../lib/api.js'
+import { dt, fmt } from '../lib/format.js'
+
+export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
+  const s = qsl?.summary || {}
+  const [syncPlan, setSyncPlan] = useState(null)
+  const [syncBusy, setSyncBusy] = useState('')
+  const dateLabel = (value) => {
+    const v = String(value || '').replace(/-/g, '')
+    return /^\d{8}$/.test(v)
+      ? v.slice(6, 8) + '/' + v.slice(4, 6) + '/' + v.slice(0, 4)
+      : value || '—'
+  }
+
+  async function analyzeEqslQrz() {
+    setSyncBusy('plan')
+    try {
+      const plan = await api('/api/product/qsl/eqsl-qrz/plan?refresh=true')
+      setSyncPlan(plan)
+      const n = plan.summary?.safe_updates || 0
+      setGlobalMessage(
+        n
+          ? 'eQSL → QRZ: ' +
+              fmt(n) +
+              ' atualização(ões) segura(s) pronta(s) para revisão.'
+          : 'eQSL → QRZ: nenhuma atualização segura pendente.',
+      )
+      await onRefresh()
+    } catch (e) {
+      setGlobalMessage('Erro: ' + e.message)
+    } finally {
+      setSyncBusy('')
+    }
+  }
+
+  async function applyEqslQrz() {
+    const n = Number(syncPlan?.summary?.safe_updates || 0)
+    if (!n) return
+    if (
+      !window.confirm(
+        'Aplicar ' +
+          n +
+          ' atualização(ões) eQSL seguras no QRZ?\n\nO sistema fará preflight, backup, canário e validação pós-gravação. Somente EQSL_QSL_RCVD e EQSL_QSLRDATE serão alterados.',
+      )
+    )
+      return
+    setSyncBusy('apply')
+    try {
+      const result = await api('/api/product/qsl/eqsl-qrz/apply', {
+        method: 'POST',
+        body: JSON.stringify({ confirm: true, limit: Math.min(n, 500) }),
+      })
+      const suffix = result.full_resync
+        ? 'QRZ resincronizado após a gravação.'
+        : 'Atualizações verificadas; uma resincronização completa do QRZ ficou pendente.'
+      setGlobalMessage(
+        'eQSL → QRZ: ' +
+          fmt(result.updated) +
+          ' atualizado(s), ' +
+          fmt(result.skipped) +
+          ' já alinhado(s). ' +
+          suffix,
+      )
+      await onChanged()
+      const plan = await api('/api/product/qsl/eqsl-qrz/plan')
+      setSyncPlan(plan)
+    } catch (e) {
+      setGlobalMessage('Erro: ' + e.message)
+    } finally {
+      setSyncBusy('')
+    }
+  }
+
+  const ps = syncPlan?.summary || {}
+  const manualTotal =
+    Number(ps.manual_review || 0) + Number(ps.date_conflicts || 0)
+  const diagnosticTotal =
+    Number(ps.collisions || 0) + Number(ps.missing_explicit_date || 0)
+  return (
+    <>
+      <PageHead
+        eyebrow="CENTRAL DE QSL"
+        title="Confirmações com evidência."
+        subtitle="eQSL Inbox e LoTW são tratados como fontes de confirmação. A análise pesada é carregada somente ao abrir esta área."
+        action={
+          <Button kind="secondary" onClick={onRefresh}>
+            Atualizar análise
+          </Button>
+        }
+      />
+      {(qsl?.lazy || qsl?.loading) && (
+        <div className="u-loading">Analisando evidências QSL sob demanda…</div>
+      )}
+      <div className="u-metrics static">
+        <div>
+          <span>Grupos confirmados</span>
+          <b>{fmt(s.matched_confirmation_groups)}</b>
+        </div>
+        <div>
+          <span>Propostas</span>
+          <b>{fmt(s.actionable_proposals)}</b>
+        </div>
+        <div>
+          <span>Sem par</span>
+          <b>{fmt(s.unmatched_evidence)}</b>
+        </div>
+        <div>
+          <span>Conflitos</span>
+          <b>{fmt(s.date_conflicts)}</b>
+        </div>
+      </div>
+      <Card
+        title="eQSL → QRZ"
+        subtitle="Sincronização segura das confirmações recebidas. Atualiza somente eQSL recebido e a data de recebimento no QRZ."
+      >
+        <div className="u-eqsl-sync-head">
+          <div>
+            <p>
+              Critério automático: CALL + data + banda + modo compatível,
+              diferença máxima de 2 minutos e pareamento estritamente 1:1.
+            </p>
+            <small>
+              Casos ambíguos, sem data explícita ou fora da janela ficam para
+              revisão e nunca são gravados automaticamente.
+            </small>
+          </div>
+          <Button disabled={!!syncBusy} onClick={analyzeEqslQrz}>
+            {syncBusy === 'plan'
+              ? 'Atualizando fontes…'
+              : 'Atualizar fontes e analisar'}
+          </Button>
+        </div>
+        {syncPlan && (
+          <>
+            <div className="u-metrics static">
+              <div>
+                <span>Atualizações seguras</span>
+                <b>{fmt(ps.safe_updates)}</b>
+              </div>
+              <div>
+                <span>Novas confirmações</span>
+                <b>{fmt(ps.new_confirmations)}</b>
+              </div>
+              <div>
+                <span>Datas a alinhar</span>
+                <b>{fmt(ps.date_alignments)}</b>
+              </div>
+              <div>
+                <span>Revisão acionável</span>
+                <b>{fmt(manualTotal)}</b>
+              </div>
+            </div>
+            <div className="u-eqsl-sync-meta">
+              <span>QRZ: {dt(syncPlan.snapshot_freshness?.QRZ)}</span>
+              <span>
+                eQSL Inbox: {dt(syncPlan.snapshot_freshness?.EQSL_INBOX)}
+              </span>
+            </div>
+            {(syncPlan.candidates || []).length > 0 ? (
+              <div className="u-eqsl-sync-list">
+                {(syncPlan.candidates || []).slice(0, 200).map((p, i) => (
+                  <article key={p.logid || i}>
+                    <div>
+                      <b>{p.call}</b>
+                      <small>
+                        {p.qso_date} · {p.time_qrz} · {p.band} · {p.mode_qrz}
+                      </small>
+                    </div>
+                    <Badge tone={p.kind === 'NEW_CONFIRMATION' ? 'ok' : 'warn'}>
+                      {p.kind === 'NEW_CONFIRMATION'
+                        ? 'nova QSL'
+                        : 'alinhar data'}
+                    </Badge>
+                    <div>
+                      <small>QRZ atual</small>
+                      <b>
+                        {p.current_received || '—'} /{' '}
+                        {dateLabel(p.current_date)}
+                      </b>
+                    </div>
+                    <div>
+                      <small>eQSL alvo</small>
+                      <b>Y / {dateLabel(p.target_date)}</b>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <Empty title="QRZ e eQSL alinhados">
+                Nenhuma atualização automática segura foi encontrada.
+              </Empty>
+            )}
+            {(syncPlan.candidates || []).length > 200 && (
+              <p className="u-muted">
+                Mostrando os primeiros 200 de {fmt(syncPlan.candidates.length)}{' '}
+                candidatos. A aplicação processa no máximo 500 por rodada.
+              </p>
+            )}
+            <div className="u-eqsl-sync-actions">
+              <Button
+                disabled={!!syncBusy || !ps.safe_updates}
+                onClick={applyEqslQrz}
+              >
+                {syncBusy === 'apply'
+                  ? 'Aplicando e validando…'
+                  : 'Aplicar ' +
+                    fmt(ps.safe_updates) +
+                    ' atualização(ões) seguras'}
+              </Button>
+              <span>
+                Backup local + backup ADIF live + canário + verificação de
+                CONTEST_ID e LoTW.
+              </span>
+            </div>
+            {!!manualTotal && (
+              <Notice tone="warn">
+                {fmt(ps.manual_review)} candidato(s) próximo(s) fora da janela
+                automática e {fmt(ps.date_conflicts)} conflito(s) de data
+                requerem revisão.
+              </Notice>
+            )}
+            {!!diagnosticTotal && (
+              <Notice>
+                {fmt(ps.collisions)} colisão(ões) histórica(s) e{' '}
+                {fmt(ps.missing_explicit_date)} evidência(s) sem data explícita
+                ficam apenas como diagnóstico e nunca são gravadas
+                automaticamente.
+              </Notice>
+            )}
+          </>
+        )}
+      </Card>
+      {!qsl?.ready ? (
+        qsl?.loading || qsl?.lazy ? null : (
+          <Empty title="Ainda sem evidência online">
+            Atualize QRZ e ao menos eQSL Inbox ou LoTW.
+          </Empty>
+        )
+      ) : (
+        <div className="u-qsl-list">
+          {(qsl.proposals || []).map((p, i) => (
+            <article key={i}>
+              <div>
+                <h3>{p.qso?.call}</h3>
+                <p>
+                  {p.qso?.date} · {p.qso?.band} · {p.qso?.mode}
+                </p>
+              </div>
+              <Badge tone="ok">{p.service}</Badge>
+              <div>
+                <b>
+                  {Object.entries(p.changes || {})
+                    .map(([k, v]) => k + '=' + v)
+                    .join(' · ')}
+                </b>
+                <small>{p.reason}</small>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}

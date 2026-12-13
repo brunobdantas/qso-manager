@@ -34,7 +34,7 @@ def main() -> int:
     require(mobile_pkg["version"] == version, "mobile package version mismatch")
     require(f'__version__ = "{version}"' in read("backend/app/core/version.py"), "backend version mismatch")
     require(f'#define MyAppVersion "{version}"' in read("installer/qso-manager.iss"), "installer version mismatch")
-    require(re.search(rf"const\s+VERSION\s*=\s*['\"]{re.escape(version)}['\"]", read("frontend/src/App900.jsx")) is not None, "desktop UI version mismatch")
+    require(re.search(rf"const\s+VERSION\s*=\s*['\"]{re.escape(version)}['\"]", read("frontend/src/lib/version.js")) is not None, "desktop UI version mismatch")
     require(re.search(rf"const\s+VERSION\s*=\s*['\"]{re.escape(version)}['\"]", read("mobile/src/App900.jsx")) is not None, "mobile UI version mismatch")
 
     main_py = read("backend/app/main.py")

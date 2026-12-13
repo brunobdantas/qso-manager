@@ -47,3 +47,8 @@ htmlcov/
 Thumbs.db
 .vscode/
 .idea/
+
+# Frontend test output
+frontend/coverage/
+frontend/test-results/
+frontend/playwright-report/

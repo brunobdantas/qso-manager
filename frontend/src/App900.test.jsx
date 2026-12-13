@@ -1,0 +1,47 @@
+import React from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import App900 from './App900.jsx'
+import { NAV } from './lib/constants.js'
+
+function stubBackend() {
+  const fetch = vi.fn((path) => {
+    const body =
+      path === '/api/product/sync-all/active'
+        ? { active: false }
+        : path === '/api/product/status'
+          ? { providers: [] }
+          : {}
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      text: () => Promise.resolve(JSON.stringify(body)),
+    })
+  })
+  vi.stubGlobal('fetch', fetch)
+  return fetch
+}
+
+describe('App900 shell', () => {
+  it('shows every navigation area and starts on the overview', () => {
+    stubBackend()
+    const { container } = render(<App900 />)
+    const sidebar = container.querySelector('.u-sidebar nav')
+    for (const [, label] of NAV) {
+      expect(within(sidebar).getByText(label)).toBeInTheDocument()
+    }
+    expect(
+      within(sidebar).getByText('Visão geral').closest('button'),
+    ).toHaveClass('active')
+  })
+
+  it('asks the backend for status and active sync jobs on start', () => {
+    const fetch = stubBackend()
+    render(<App900 />)
+    const paths = fetch.mock.calls.map(([path]) => path)
+    expect(paths).toContain('/api/product/status')
+    expect(paths).toContain('/api/product/sync-all/active')
+    expect(screen.getAllByText(/1\.1\.3/).length).toBeGreaterThan(0)
+  })
+})
