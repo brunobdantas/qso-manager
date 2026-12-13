@@ -5,6 +5,7 @@ import { dt, fmt, short, sourceCountLabel } from '../lib/format.js'
 import { VERSION } from '../lib/version.js'
 import { AdvancedCompare } from './tools/AdvancedCompare.jsx'
 import { AwardMaster } from './tools/AwardMaster.jsx'
+import { confirmAction } from '../lib/confirm.js'
 
 export function ToolsPage({ workspace, status, setGlobalMessage }) {
   const [tab, setTab] = useState('compare'),
@@ -58,9 +59,12 @@ export function ToolsPage({ workspace, status, setGlobalMessage }) {
   }
   async function exportAll() {
     if (
-      !window.confirm(
-        'Esta união inclui observações externas ainda não pareadas no QRZ e não deve substituir seu log principal. Continuar?',
-      )
+      !(await confirmAction({
+        title: 'Exportar união bruta',
+        confirmLabel: 'Exportar mesmo assim',
+        message:
+          'Esta união inclui observações externas ainda não pareadas no QRZ e não deve substituir seu log principal. Continuar?',
+      }))
     )
       return
     setBusy(true)

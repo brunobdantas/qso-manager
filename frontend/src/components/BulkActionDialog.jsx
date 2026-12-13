@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Badge, Button, Notice } from './ui.jsx'
 import { api } from '../lib/api.js'
 import { fmt } from '../lib/format.js'
+import { confirmAction } from '../lib/confirm.js'
 
 export function BulkActionDialog({ ids, workspace, onClose, onDone }) {
   const [action, setAction] = useState('PUBLISH'),
@@ -93,15 +94,18 @@ export function BulkActionDialog({ ids, workspace, onClose, onDone }) {
     )
       return
     if (
-      !window.confirm(
-        'Confirmar ' +
+      !(await confirmAction({
+        title: 'Modificar dados remotos',
+        confirmLabel: 'Confirmar e enviar',
+        message:
+          'Confirmar ' +
           action +
           ' em ' +
           plan.actionable +
           ' QSO(s) na plataforma ' +
           target +
           '? Esta ação modifica dados remotos.',
-      )
+      }))
     )
       return
     setBusy(true)

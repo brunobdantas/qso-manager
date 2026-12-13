@@ -4,6 +4,7 @@ import { SyncProgress } from '../components/SyncProgress.jsx'
 import { Badge, Button, Card, PageHead } from '../components/ui.jsx'
 import { api } from '../lib/api.js'
 import { dt, fmt } from '../lib/format.js'
+import { confirmAction } from '../lib/confirm.js'
 
 export function SourcesPage({
   status,
@@ -32,9 +33,12 @@ export function SourcesPage({
     if (!file) return
     if (
       p === 'WRL' &&
-      !window.confirm(
-        'Confirma que este arquivo é a EXPORTAÇÃO COMPLETA do World Radio League? Uma exportação parcial não serve para conciliação. O snapshot anterior será preservado em backup.',
-      )
+      !(await confirmAction({
+        title: 'Importar exportação completa do WRL',
+        confirmLabel: 'Importar',
+        message:
+          'Confirma que este arquivo é a EXPORTAÇÃO COMPLETA do World Radio League? Uma exportação parcial não serve para conciliação. O snapshot anterior será preservado em backup.',
+      }))
     )
       return
     setBusy(p)
@@ -67,9 +71,11 @@ export function SourcesPage({
         return
       }
       if (
-        !window.confirm(
-          `Enviar ${plan.candidates.length} QSO(s) seguros ao HRDLog.net?`,
-        )
+        !(await confirmAction({
+          title: 'Enviar ao HRDLog.net',
+          confirmLabel: 'Enviar',
+          message: `Enviar ${plan.candidates.length} QSO(s) seguros ao HRDLog.net?`,
+        }))
       )
         return
       const r = await api('/api/product/hrdlog/push', {
@@ -88,9 +94,11 @@ export function SourcesPage({
   }
   async function clear(p) {
     if (
-      !window.confirm(
-        `Apagar somente o snapshot local de ${p}? Nada será removido na plataforma remota.`,
-      )
+      !(await confirmAction({
+        title: 'Apagar snapshot local',
+        confirmLabel: 'Apagar snapshot',
+        message: `Apagar somente o snapshot local de ${p}? Nada será removido na plataforma remota.`,
+      }))
     )
       return
     setBusy(p)

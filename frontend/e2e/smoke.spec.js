@@ -34,3 +34,16 @@ test('the desktop UI reports the canonical version', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByText(/1\.1\.3/).first()).toBeVisible()
 })
+
+test('the theme toggle switches and remembers the theme', async ({ page }) => {
+  await page.goto('/')
+  const html = page.locator('html')
+  await expect(html).not.toHaveAttribute('data-theme')
+  const toggle = page.getByRole('button', { name: /Tema:/ })
+  await toggle.click()
+  await expect(html).toHaveAttribute('data-theme', 'dark')
+  await toggle.click()
+  await expect(html).toHaveAttribute('data-theme', 'light')
+  await page.reload()
+  await expect(html).toHaveAttribute('data-theme', 'light')
+})
