@@ -1,6 +1,6 @@
 """API Routes for audit log operations."""
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from typing import Optional, List
 

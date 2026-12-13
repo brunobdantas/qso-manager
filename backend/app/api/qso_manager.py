@@ -1,7 +1,7 @@
 """Unified QSO Manager API inspired by task-based log management workflows."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query
@@ -122,7 +122,7 @@ def row_detail(logical_id: str):
 def export_selected(request: ExportRequest):
     try:
         content = QSOManagerWorkspace().export_adif(request.logical_ids)
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
         filename = request.filename or f"PU2BRU-QSO-Manager-{stamp}.adi"
         filename = "".join(ch for ch in filename if ch.isalnum() or ch in "-_.") or f"qso-export-{stamp}.adi"
         QSOManagerActivityStore().append(

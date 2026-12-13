@@ -4,14 +4,14 @@ from __future__ import annotations
 import html
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any, Dict, List, Optional
 from urllib.parse import urljoin
 
 import httpx
 
 from .cloud_logs import CloudLogAdapter, CloudProviderError
-from .hrdlog import HRDLogCloudAdapter
+from .hrdlog import HRDLogCloudAdapter  # noqa: F401 - re-exported for online_service
 from ..adif.parser import ADIFParser
 from ..core.version import __version__
 
@@ -302,7 +302,7 @@ class LoTWConfirmationAdapter(CloudLogAdapter):
         return max(values) if values else None
 
     def test_connection(self) -> Dict[str, Any]:
-        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        today = datetime.now(UTC).strftime("%Y-%m-%d")
         body = self._download(qsl=True, since=today, timeout=self.TEST_TIMEOUT)
         records, errors, _header = self._parse_report(body)
         return {
@@ -314,7 +314,7 @@ class LoTWConfirmationAdapter(CloudLogAdapter):
 
     def fetch_all(self) -> Dict[str, Any]:
         """Initial full snapshot: every accepted QSO, with current QSL detail."""
-        started = datetime.now(timezone.utc)
+        started = datetime.now(UTC)
         body = self._download(qsl=False, since=self.FULL_SYNC_SINCE, timeout=self.SYNC_TIMEOUT)
         records, errors, header = self._parse_report(body)
 

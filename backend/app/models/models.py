@@ -1,7 +1,7 @@
 """SQLAlchemy models for QSO Manager database."""
 
 import uuid
-from datetime import datetime
+
 from sqlalchemy import (
     Column, String, Integer, Float, DateTime, Boolean, Text, 
     ForeignKey, Enum, UniqueConstraint, Index
@@ -11,6 +11,7 @@ from sqlalchemy.dialects.sqlite import JSON
 import enum
 
 from ..db.database import Base
+from ..core.clock import utc_now
 
 
 class CoverageType(str, enum.Enum):
@@ -87,8 +88,8 @@ class Source(Base):
     type = Column(String(50), nullable=False)  # LOGBOOK, SOFTWARE, etc.
     is_active = Column(Boolean, default=True)
     reliability_score = Column(Float, default=0.5)  # 0.0 to 1.0
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
     
     # Relationships
     imports = relationship("Import", back_populates="source")
@@ -107,7 +108,7 @@ class Import(Base):
     id = Column(Integer, primary_key=True, index=True)
     source_id = Column(Integer, ForeignKey("sources.id"), nullable=False)
     coverage_type = Column(Enum(CoverageType), nullable=False)
-    started_at = Column(DateTime, default=datetime.utcnow)
+    started_at = Column(DateTime, default=utc_now)
     completed_at = Column(DateTime)
     status = Column(String(20), default="pending")  # pending, processing, completed, failed
     total_records = Column(Integer, default=0)
@@ -154,7 +155,7 @@ class RawQSO(Base):
     record_fingerprint = Column(String(64), index=True)  # Hash for deduplication
     
     # Timestamps
-    imported_at = Column(DateTime, default=datetime.utcnow)
+    imported_at = Column(DateTime, default=utc_now)
     
     # Relationships
     source = relationship("Source", back_populates="raw_qsos")
@@ -216,7 +217,7 @@ class NormalizedQSO(Base):
     confidence = Column(Float, default=1.0)
     
     # Timestamps
-    normalized_at = Column(DateTime, default=datetime.utcnow)
+    normalized_at = Column(DateTime, default=utc_now)
     
     # Relationships
     raw_qso = relationship("RawQSO", back_populates="normalized_qsos")
@@ -246,8 +247,8 @@ class QSOIdentity(Base):
     time_on = Column(String(8), index=True)  # Can be null for some sources
     
     # Timestamps
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
     
     # Relationships
     logical_qsos = relationship("LogicalQSO", back_populates="identity")
@@ -304,8 +305,8 @@ class LogicalQSO(Base):
     divergence_count = Column(Integer, default=0)
     
     # Timestamps
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
     
     # Relationships
     source_links = relationship("QSOSourceLink", back_populates="logical_qso")
@@ -323,7 +324,7 @@ class QSOSourceLink(Base):
     match_level = Column(Enum(MatchLevel), nullable=False)
     match_status = Column(Enum(MatchStatus), nullable=False)
     match_score = Column(Float)
-    matched_at = Column(DateTime, default=datetime.utcnow)
+    matched_at = Column(DateTime, default=utc_now)
     
     # Relationships
     logical_qso = relationship("LogicalQSO", back_populates="source_links")
@@ -343,7 +344,7 @@ class ReconciliationRun(Base):
     __tablename__ = "reconciliation_runs"
     
     id = Column(Integer, primary_key=True, index=True)
-    started_at = Column(DateTime, default=datetime.utcnow)
+    started_at = Column(DateTime, default=utc_now)
     completed_at = Column(DateTime)
     status = Column(String(20), default="running")
     total_logical_qsos = Column(Integer, default=0)
@@ -372,7 +373,7 @@ class ReconciliationMatch(Base):
     reasoning = Column(Text)
     
     # Timestamps
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
     
     # Relationships
     run = relationship("ReconciliationRun", back_populates="matches")
@@ -394,7 +395,7 @@ class Divergence(Base):
     status = Column(String(20), default="unresolved")  # unresolved, resolved, ignored
     
     # Timestamps
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
     
     # Relationships
     logical_qso = relationship("LogicalQSO", back_populates="divergences")
@@ -414,7 +415,7 @@ class DuplicateGroup(Base):
     description = Column(Text)
     qso_ids = Column(JSON)  # List of NormalizedQSO IDs
     action_taken = Column(String(50))  # merged, ignored, flagged
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
 
 # ============================================================================
@@ -437,8 +438,8 @@ class SyncJob(Base):
     result_data = Column(JSON)
     
     # Timestamps
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
 
 class SyncAttempt(Base):
@@ -455,7 +456,7 @@ class SyncAttempt(Base):
     duration_ms = Column(Integer)
     
     # Timestamps
-    attempted_at = Column(DateTime, default=datetime.utcnow)
+    attempted_at = Column(DateTime, default=utc_now)
 
 
 # ============================================================================
@@ -475,7 +476,7 @@ class Backup(Base):
     description = Column(Text)
     
     # Timestamps
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
     expires_at = Column(DateTime)
 
 
@@ -488,7 +489,7 @@ class AuditEvent(Base):
     __tablename__ = "audit_events"
     
     id = Column(Integer, primary_key=True, index=True)
-    timestamp = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    timestamp = Column(DateTime, default=utc_now, nullable=False, index=True)
     operation = Column(Enum(AuditOperation), nullable=False)
     entity_type = Column(String(50), nullable=False)  # qso, import, source, etc.
     entity_id = Column(Integer)
@@ -523,8 +524,8 @@ class Settings(Base):
     is_sensitive = Column(Boolean, default=False)
     
     # Timestamps
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
 
 # ============================================================================
@@ -546,8 +547,8 @@ class LogicalQSOFieldOverride(Base):
     reason = Column(Text)
     created_by = Column(String(100))  # 'manual', 'api', etc.
     is_active = Column(Boolean, default=True, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
     # Relationship
     identity = relationship("QSOIdentity", back_populates="overrides")
@@ -574,8 +575,8 @@ class DivergenceResolution(Base):
     resolved_value = Column(Text, nullable=False)
     reason = Column(Text)
     status = Column(String(20), default="resolved")  # resolved, ignored
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
     # Relationship
     identity = relationship("QSOIdentity", back_populates="resolutions")

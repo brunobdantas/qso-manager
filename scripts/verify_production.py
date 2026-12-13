@@ -67,9 +67,9 @@ def main() -> int:
     require('@router.post("/award-master/preview")' in product_api, "Award Master preview endpoint missing")
     require('@router.post("/award-master/export")' in product_api, "Award Master export endpoint missing")
 
-    online_v8 = read("backend/app/adapters/online_v8.py")
+    online_providers = read("backend/app/adapters/online_providers.py")
     for marker in ("qso_qsorxsince", "qso_qslsince", "APP_LOTW_LASTQSORX", "APP_LOTW_LASTQSL", "fetch_incremental"):
-        require(marker in online_v8, f"LoTW incremental safety marker missing: {marker}")
+        require(marker in online_providers, f"LoTW incremental safety marker missing: {marker}")
     require('@router.post("/award-master/snapshot/preview")' in product_api, "snapshot Award Master preview endpoint missing")
     require('@router.post("/award-master/snapshot/export")' in product_api, "snapshot Award Master export endpoint missing")
 
@@ -79,7 +79,7 @@ def main() -> int:
     require('@router.post("/sync-all/start")' in product_api, "parallel source sync start endpoint missing")
     require('@router.get("/sync-all/{job_id}")' in product_api, "parallel source sync status endpoint missing")
 
-    qrz = read("backend/app/adapters/qrz_cloud_v501.py")
+    qrz = read("backend/app/adapters/qrz_cloud.py")
     require('OPTION="REPLACE"' in qrz, "audited QRZ replacement path missing")
     require("protected_fields" in qrz and "expected_fields" in qrz, "QRZ replace must enforce protected fields and live preconditions")
     require("DELETE" in qrz and "LOGIDS" in qrz, "QRZ exact delete path missing")

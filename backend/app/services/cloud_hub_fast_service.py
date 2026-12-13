@@ -4,9 +4,9 @@ from __future__ import annotations
 from typing import Dict, Any, Optional
 
 from ..adapters.cloud_logs import CloudProviderError, PROVIDERS
-from ..adapters.eqsl_cloud_v510 import EQSLCloudAdapterV510
+from ..adapters.eqsl_cloud import EQSLCloudAdapterV510
 from ..adapters.hrdlog import HRDLogCloudAdapter
-from ..adapters.qrz_cloud_v501 import QRZCloudAdapterV501
+from ..adapters.qrz_cloud import QRZCloudAdapterV501
 from .cloud_hub_service import CloudHubService as BaseCloudHubService
 from .cloud_snapshot_store import CloudSnapshotStore
 from .credential_store import CredentialStore

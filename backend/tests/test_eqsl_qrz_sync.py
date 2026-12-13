@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from app.adapters.cloud_logs import CloudProviderError
-from app.adapters.qrz_cloud_v501 import QRZCloudAdapterV501
+from app.adapters.qrz_cloud import QRZCloudAdapterV501
 from app.services.cloud_snapshot_store import CloudSnapshotStore
 from app.services.credential_store import CredentialStore
 from app.services.eqsl_qrz_sync_service import EqslQrzSyncService

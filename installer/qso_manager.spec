@@ -11,7 +11,11 @@ FRONTEND_DIST = ROOT_DIR / 'frontend' / 'dist'
 
 sys.path.insert(0, str(BACKEND_DIR))
 
-hiddenimports = collect_submodules('app') + collect_submodules('uvicorn') + [
+MIGRATIONS_DIR = BACKEND_DIR / 'app' / 'db' / 'migrations'
+
+# Alembic migration scripts are loaded from files at runtime, so they ship as
+# data and must not be imported during analysis.
+hiddenimports = collect_submodules('app', filter=lambda name: '.migrations' not in name) + collect_submodules('uvicorn') + collect_submodules('alembic') + [
     'sqlalchemy.dialects.sqlite.pysqlite',
 ]
 
@@ -19,7 +23,10 @@ a = Analysis(
     [str(SPEC_DIR / 'windows_launcher.py')],
     pathex=[str(BACKEND_DIR)],
     binaries=[],
-    datas=[(str(FRONTEND_DIST), 'frontend/dist')],
+    datas=[
+        (str(FRONTEND_DIST), 'frontend/dist'),
+        (str(MIGRATIONS_DIR), 'app/db/migrations'),
+    ],
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},

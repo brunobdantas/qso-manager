@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any, Dict
 
 from ..adapters.cloud_logs import adapter_for
@@ -23,7 +23,7 @@ class SyncJobManager:
 
     @classmethod
     def _now(cls) -> str:
-        return datetime.now(timezone.utc).isoformat()
+        return datetime.now(UTC).isoformat()
 
     @classmethod
     def _snapshot(cls, job_id: str) -> Dict[str, Any]:

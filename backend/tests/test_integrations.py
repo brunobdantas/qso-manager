@@ -5,7 +5,7 @@ import pytest
 
 from app.db.database import Base
 from app.models.models import LogicalQSO, QSOIdentity, SyncJob
-from app.adapters.qrz import QRZAdapter, QRZSafetyError
+from app.adapters.qrz import QRZSafetyError
 from app.adapters.wrl_udp import WRLUDPAdapter, WRLSafetyError
 from app.services.integration_service import IntegrationService
 

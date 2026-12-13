@@ -12,7 +12,6 @@ Supports ADI format (not ADX which requires XML parser).
 import re
 import hashlib
 from typing import Dict, List, Optional, Any, Tuple
-from datetime import datetime
 
 
 class ADIFParser:
@@ -135,7 +134,6 @@ class ADIFParser:
         
         field_name = match.group(1).upper()
         length = int(match.group(2)) if match.group(2) else 0
-        field_type = match.group(3)
         
         # Read value (exactly 'length' characters)
         if length > 0:

@@ -15,6 +15,9 @@ from typing import Any, Dict
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from ..core.runtime import user_data_root
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class CredentialStore:
@@ -82,7 +85,8 @@ class CredentialStore:
                 try:
                     self.key_path.write_bytes(self._DPAPI_PREFIX + self._dpapi_protect(raw))
                 except Exception:
-                    pass
+                    # Keep working with the legacy key file; never log key material.
+                    logger.warning("Could not upgrade the local credential key to DPAPI", exc_info=True)
             return raw
         raw = AESGCM.generate_key(bit_length=256)
         to_write = raw
