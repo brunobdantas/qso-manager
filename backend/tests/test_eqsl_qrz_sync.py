@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from app.adapters.cloud_logs import CloudProviderError
-from app.adapters.qrz_cloud import QRZCloudAdapterV501
+from app.adapters.qrz_cloud import QRZCloudAdapter
 from app.services.cloud_snapshot_store import CloudSnapshotStore
 from app.services.credential_store import CredentialStore
 from app.services.eqsl_qrz_sync_service import EqslQrzSyncService
@@ -187,7 +187,7 @@ def test_qrz_response_parser_preserves_literal_plus_inside_raw_adif():
         "RESULT=OK&COUNT=1&ADIF="
         "<CALL:5>K1ABC<RST_SENT:3>+06<COMMENT:7>A+B C D<EOR>"
     )
-    parsed = QRZCloudAdapterV501._parse_response(raw)
+    parsed = QRZCloudAdapter._parse_response(raw)
     assert "<RST_SENT:3>+06" in parsed["ADIF"]
     assert "<COMMENT:7>A+B C D" in parsed["ADIF"]
 
@@ -232,7 +232,7 @@ def test_qrz_exact_replace_preserves_raw_protected_fields_and_uses_proven_fetch_
         raise AssertionError(action)
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
-    adapter = QRZCloudAdapterV501({"api_key": "test"}, client=client)
+    adapter = QRZCloudAdapter({"api_key": "test"}, client=client)
 
     result = adapter.replace_exact_fields(
         "123",
@@ -270,7 +270,7 @@ def test_qrz_exact_replace_fails_closed_if_live_precondition_changed():
         inserts.append(form)
         return httpx.Response(200, text="RESULT=OK&LOGID=123")
 
-    adapter = QRZCloudAdapterV501(
+    adapter = QRZCloudAdapter(
         {"api_key": "test"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
@@ -303,7 +303,7 @@ def test_qrz_exact_replace_detects_protected_field_regression():
         current["adif"] = payload.replace("<EOR>", "<APP_QRZLOG_LOGID:3>123<EOR>")
         return httpx.Response(200, text="RESULT=OK&COUNT=1&LOGID=123")
 
-    adapter = QRZCloudAdapterV501(
+    adapter = QRZCloudAdapter(
         {"api_key": "test"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )

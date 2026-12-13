@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime, UTC
 from typing import Any, Dict
 
-from ..adapters.cloud_logs import adapter_for
+from ..adapters.providers import adapter_for
 from .cloud_hub_fast_service import CloudHubService
 
 

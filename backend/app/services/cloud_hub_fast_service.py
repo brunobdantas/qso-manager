@@ -3,20 +3,11 @@ from __future__ import annotations
 
 from typing import Dict, Any, Optional
 
-from ..adapters.cloud_logs import CloudProviderError, PROVIDERS
-from ..adapters.eqsl_cloud import EQSLCloudAdapterV510
-from ..adapters.hrdlog import HRDLogCloudAdapter
-from ..adapters.qrz_cloud import QRZCloudAdapterV501
+from ..adapters.cloud_logs import CloudProviderError
 from .cloud_hub_service import CloudHubService as BaseCloudHubService
 from .cloud_snapshot_store import CloudSnapshotStore
 from .credential_store import CredentialStore
 from .fast_adif_comparison_service import FastADIFComparisonService
-
-# Keep the shared provider registry used by the base service, replacing only
-# adapters that need hardened production behavior observed against real logs.
-PROVIDERS["QRZ"] = QRZCloudAdapterV501
-PROVIDERS["EQSL"] = EQSLCloudAdapterV510
-PROVIDERS["HRDLOG"] = HRDLogCloudAdapter
 
 
 class CloudHubService(BaseCloudHubService):

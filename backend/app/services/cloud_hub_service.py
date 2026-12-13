@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from ..adapters.cloud_logs import PROVIDERS, CloudProviderError, adapter_for, records_to_adif
+from ..adapters.cloud_logs import CloudProviderError, records_to_adif
+from ..adapters.providers import PROVIDERS, adapter_for
 from ..adif.parser import ADIFParser
 from .adif_comparison_service import ADIFComparisonService
 from .cloud_snapshot_store import CloudSnapshotStore

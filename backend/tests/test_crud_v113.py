@@ -8,12 +8,12 @@ import pytest
 from app.adapters.cloud_logs import (
     ClubLogCloudAdapter,
     CloudProviderError,
-    EQSLCloudAdapter,
     WRLCloudAdapter,
 )
+from app.adapters.eqsl_cloud import EQSLCloudAdapter
 from app.adapters.hrdlog import HRDLogCloudAdapter
 from app.adapters.online_providers import LoTWConfirmationAdapter
-from app.adapters.qrz_cloud import QRZCloudAdapterV501
+from app.adapters.qrz_cloud import QRZCloudAdapter
 from app.services.cloud_hub_fast_service import CloudHubService
 from app.services.cloud_snapshot_store import CloudSnapshotStore
 from app.services.credential_store import CredentialStore
@@ -153,7 +153,7 @@ def test_qrz_safe_update_preserves_confirmation_fields_and_delete_uses_logid():
             return httpx.Response(200, text="RESULT=OK&COUNT=1")
         raise AssertionError(form)
 
-    adapter = QRZCloudAdapterV501(
+    adapter = QRZCloudAdapter(
         {"api_key": "key"},
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )

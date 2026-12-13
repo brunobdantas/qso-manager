@@ -50,6 +50,11 @@
 
 ## [Não lançado]
 
+### Integradores de QRZ e eQSL unificados
+
+- Um único adaptador por plataforma: `QRZCloudAdapter` (`adapters/qrz_cloud.py`) e `EQSLCloudAdapter` (`adapters/eqsl_cloud.py`) reúnem o código das versões antiga e reforçada, que antes conviviam como classe base e subclasse.
+- Novo registro `adapters/providers.py` (`PROVIDERS`, `adapter_for`) com QRZ, WRL, Club Log, eQSL e HRDLog. O registro não depende mais de qual módulo é importado primeiro.
+
 ### Barra de status, notificações e carregamento
 
 - Barra de status fixa no rodapé: cada fonte com indicador de estado e há quanto tempo foi atualizada, o progresso da atualização em andamento, os casos pendentes da Conciliação e o botão Atualizar tudo.

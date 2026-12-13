@@ -16,12 +16,16 @@ from urllib.parse import parse_qs, unquote_plus
 
 import httpx
 
-from .cloud_logs import ADIFParser, CloudProviderError, QRZCloudAdapter
+from .cloud_logs import ADIFParser, CloudLogAdapter, CloudProviderError, record_to_adif
 from ..core.version import __version__
 
 
-class QRZCloudAdapterV501(QRZCloudAdapter):
-    """QRZ adapter with STATUS validation and verified full-log download."""
+class QRZCloudAdapter(CloudLogAdapter):
+    """QRZ Logbook API: STATUS validation, verified full-log download and
+    exact fetch/replace/delete. The single QRZ adapter used everywhere."""
+
+    provider = "QRZ"
+    endpoint = "https://logbook.qrz.com/api"
 
     PAGE_SIZE = 250
     READ_ATTEMPTS = 3
@@ -584,3 +588,20 @@ class QRZCloudAdapterV501(QRZCloudAdapter):
         metadata["remote_status_count"] = expected_after
         metadata["verified_record_count"] = len(records)
         return {"records": records, "metadata": metadata}
+
+    def fetch_logids(self, logids: Iterable[str]) -> Dict[str, Any]:
+        ids = [str(x).strip() for x in logids if str(x).strip()]
+        if not ids:
+            return {"records": [], "verified": False}
+        option = "LOGIDS:" + "+".join(ids) + ",TYPE:ADIF,STATUS:ALL"
+        data = self._post("FETCH", OPTION=option)
+        records, errors = ADIFParser().parse(data.get("ADIF", ""))
+        returned = {str(r.get("APP_QRZLOG_LOGID") or r.get("QSO_ID") or "") for r in records}
+        return {"records": records, "verified": all(i in returned for i in ids), "errors": errors[:10]}
+
+    def add_qso(self, record: Dict[str, Any]) -> Dict[str, Any]:
+        # Deliberately no OPTION=REPLACE: QRZ warns REPLACE can overwrite confirmations.
+        data = self._post("INSERT", ADIF=record_to_adif(record))
+        if data.get("RESULT", "").upper() != "OK":
+            raise CloudProviderError(data.get("REASON") or "QRZ did not insert the QSO")
+        return {"ok": True, "external_id": data.get("LOGID"), "result": data.get("RESULT")}

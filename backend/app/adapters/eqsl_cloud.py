@@ -15,7 +15,7 @@ from html.parser import HTMLParser
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlparse
 
-from .cloud_logs import ADIFParser, CloudProviderError, EQSLCloudAdapter
+from .cloud_logs import ADIFParser, CloudLogAdapter, CloudProviderError, record_to_adif
 from ..core.version import __version__
 import logging
 
@@ -35,8 +35,19 @@ class _HrefParser(HTMLParser):
                 self.hrefs.append(str(value))
 
 
-class EQSLCloudAdapterV510(EQSLCloudAdapter):
-    """Download the complete eQSL OutBox from the generated ADIF file."""
+class EQSLCloudAdapter(CloudLogAdapter):
+    """eQSL OutBox: complete download from the generated ADIF file and import
+    of new QSOs. The single eQSL adapter used everywhere."""
+
+    provider = "EQSL"
+    capabilities = {
+        "read": True, "add": True, "update": False, "delete": False,
+        "update_fields": [], "requires_external_id": False,
+        "write_mode": "official_import_only",
+        "update_note": "A interface pública documentada do eQSL permite importar, mas não editar ou excluir.",
+    }
+    base_url = "https://www.eqsl.cc/qslcard/"
+
 
     USER_AGENT = f"PU2BRU-QSO-Manager/{__version__} (PU2BRU)"
 
@@ -172,3 +183,41 @@ class EQSLCloudAdapterV510(EQSLCloudAdapter):
                 "remote_reported_count": expected,
             },
         }
+
+    def _required(self) -> Dict[str, str]:
+        username = str(self.credentials.get("username") or "").strip().upper()
+        password = str(self.credentials.get("password") or "").strip()
+        if not username or not password:
+            raise CloudProviderError("eQSL requires callsign/Username and password")
+        return {"Username": username, "Password": password}
+
+    def _params(self) -> Dict[str, str]:
+        params = self._required()
+        nickname = str(self.credentials.get("qth_nickname") or "").strip()
+        if nickname:
+            params["QTHNickname"] = nickname
+        return params
+
+    def test_connection(self) -> Dict[str, Any]:
+        response = self.client.get(urljoin(self.base_url, "DisplayLastUploadDate.cfm"), params=self._params())
+        response.raise_for_status()
+        body = re.sub(r"<[^>]+>", " ", html.unescape(response.text))
+        if "invalid" in body.lower() and "password" in body.lower():
+            raise CloudProviderError("eQSL rejected the credentials")
+        return {"ok": True, "message": re.sub(r"\s+", " ", body).strip()[:250]}
+
+    def add_qso(self, record: Dict[str, Any]) -> Dict[str, Any]:
+        auth = self._required()
+        qth = str(self.credentials.get("qth_nickname") or "").strip()
+        payload_record = dict(record)
+        payload_record["EQSL_USER"] = auth["Username"]
+        payload_record["EQSL_PSWD"] = auth["Password"]
+        if qth:
+            payload_record["APP_EQSL_QTH_NICKNAME"] = qth
+        response = self.client.post(urljoin(self.base_url, "ImportADIF.cfm"), data={"ADIFData": record_to_adif(payload_record)})
+        response.raise_for_status()
+        body = re.sub(r"<[^>]+>", " ", html.unescape(response.text))
+        clean = re.sub(r"\s+", " ", body).strip()
+        if "0 out of" in clean.lower() or "error" in clean.lower():
+            raise CloudProviderError(clean[:500])
+        return {"ok": True, "message": clean[:500]}

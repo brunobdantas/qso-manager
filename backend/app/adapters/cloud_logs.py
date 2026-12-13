@@ -5,13 +5,11 @@ operations are deliberately small, explicit and provider-capability aware.
 """
 from __future__ import annotations
 
-import html
 import re
 import time
 from abc import ABC, abstractmethod
 from datetime import datetime, UTC
 from typing import Any, Dict, Iterable, List, Optional
-from urllib.parse import parse_qs, urljoin
 
 import httpx
 
@@ -118,90 +116,6 @@ class CloudLogAdapter(ABC):
 
     def delete_qso(self, external_id: str, record: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         raise CloudProviderError(f"{self.provider} does not support delete through this adapter")
-
-
-class QRZCloudAdapter(CloudLogAdapter):
-    provider = "QRZ"
-    endpoint = "https://logbook.qrz.com/api"
-    capabilities = {"read": True, "add": True, "update": False, "delete": False}
-
-    def _post(self, action: str, **fields: Any) -> Dict[str, str]:
-        key = str(self.credentials.get("api_key") or "").strip()
-        if not key:
-            raise CloudProviderError("QRZ API Key is required")
-        data = {"KEY": key, "ACTION": action.upper()}
-        data.update({k: str(v) for k, v in fields.items() if v is not None})
-        response = self.client.post(
-            self.endpoint,
-            data=data,
-            headers={"User-Agent": f"PU2BRU-QSO-Manager/{__version__} (PU2BRU)"},
-        )
-        response.raise_for_status()
-        parsed = {k.upper(): values[-1] for k, values in parse_qs(response.text, keep_blank_values=True).items()}
-        result = parsed.get("RESULT", "").upper()
-        if result in {"FAIL", "AUTH"}:
-            raise CloudProviderError(parsed.get("REASON") or f"QRZ returned {result}")
-        return parsed
-
-    def test_connection(self) -> Dict[str, Any]:
-        data = self._post("STATUS")
-        return {"ok": data.get("RESULT", "").upper() == "OK", "status": data.get("DATA", "")}
-
-    def fetch_all(self) -> Dict[str, Any]:
-        parser = ADIFParser()
-        records: List[Dict[str, Any]] = []
-        after_logid = 0
-        pages = 0
-        while True:
-            option = f"MAX:250,AFTERLOGID:{after_logid},TYPE:ADIF,STATUS:ALL"
-            data = self._post("FETCH", OPTION=option)
-            adif = data.get("ADIF", "")
-            page, errors = parser.parse(adif)
-            if errors and not page:
-                raise CloudProviderError("QRZ returned invalid ADIF: " + "; ".join(errors[:3]))
-            records.extend(page)
-            pages += 1
-            if len(page) < 250:
-                break
-            logids: List[int] = []
-            for row in page:
-                raw = row.get("APP_QRZLOG_LOGID") or row.get("QSO_ID")
-                try:
-                    logids.append(int(str(raw)))
-                except (TypeError, ValueError):
-                    pass
-            if not logids:
-                for token in (data.get("LOGIDS") or "").split(","):
-                    try:
-                        logids.append(int(token.strip()))
-                    except ValueError:
-                        pass
-            if not logids:
-                raise CloudProviderError("QRZ paging could not identify the last LOGID")
-            next_after = max(logids) + 1
-            if next_after <= after_logid:
-                raise CloudProviderError("QRZ paging did not advance")
-            after_logid = next_after
-            if pages > 10000:
-                raise CloudProviderError("QRZ paging safety limit reached")
-        return {"records": records, "metadata": {"pages": pages, "coverage": "API_FULL_SYNC"}}
-
-    def fetch_logids(self, logids: Iterable[str]) -> Dict[str, Any]:
-        ids = [str(x).strip() for x in logids if str(x).strip()]
-        if not ids:
-            return {"records": [], "verified": False}
-        option = "LOGIDS:" + "+".join(ids) + ",TYPE:ADIF,STATUS:ALL"
-        data = self._post("FETCH", OPTION=option)
-        records, errors = ADIFParser().parse(data.get("ADIF", ""))
-        returned = {str(r.get("APP_QRZLOG_LOGID") or r.get("QSO_ID") or "") for r in records}
-        return {"records": records, "verified": all(i in returned for i in ids), "errors": errors[:10]}
-
-    def add_qso(self, record: Dict[str, Any]) -> Dict[str, Any]:
-        # Deliberately no OPTION=REPLACE: QRZ warns REPLACE can overwrite confirmations.
-        data = self._post("INSERT", ADIF=record_to_adif(record))
-        if data.get("RESULT", "").upper() != "OK":
-            raise CloudProviderError(data.get("REASON") or "QRZ did not insert the QSO")
-        return {"ok": True, "external_id": data.get("LOGID"), "result": data.get("RESULT")}
 
 
 class WRLCloudAdapter(CloudLogAdapter):
@@ -864,87 +778,3 @@ class ClubLogCloudAdapter(CloudLogAdapter):
         if "not deleted" in body.lower():
             raise CloudProviderError(body)
         return {"ok": True, "message": body}
-
-
-class EQSLCloudAdapter(CloudLogAdapter):
-    provider = "EQSL"
-    capabilities = {
-        "read": True, "add": True, "update": False, "delete": False,
-        "update_fields": [], "requires_external_id": False,
-        "write_mode": "official_import_only",
-        "update_note": "A interface pública documentada do eQSL permite importar, mas não editar ou excluir.",
-    }
-    base_url = "https://www.eqsl.cc/qslcard/"
-
-    def _required(self) -> Dict[str, str]:
-        username = str(self.credentials.get("username") or "").strip().upper()
-        password = str(self.credentials.get("password") or "").strip()
-        if not username or not password:
-            raise CloudProviderError("eQSL requires callsign/Username and password")
-        return {"Username": username, "Password": password}
-
-    def _params(self) -> Dict[str, str]:
-        params = self._required()
-        nickname = str(self.credentials.get("qth_nickname") or "").strip()
-        if nickname:
-            params["QTHNickname"] = nickname
-        return params
-
-    def fetch_all(self) -> Dict[str, Any]:
-        response = self.client.get(urljoin(self.base_url, "DownloadADIF.cfm"), params=self._params())
-        response.raise_for_status()
-        body = html.unescape(response.text)
-        records, errors = ADIFParser().parse(body)
-        if records:
-            return {"records": records, "metadata": {"coverage": "API_FULL_SYNC", "normalized_export": True, "parse_errors": errors[:10]}}
-        hrefs = re.findall(r'href=["\']([^"\']+\.(?:adi|adif)(?:\?[^"\']*)?)["\']', body, flags=re.I)
-        for href in hrefs:
-            downloaded = self.client.get(urljoin(str(response.url), href))
-            if not downloaded.is_success:
-                continue
-            page, page_errors = ADIFParser().parse(downloaded.text)
-            if page:
-                return {"records": page, "metadata": {"coverage": "API_FULL_SYNC", "normalized_export": True, "parse_errors": page_errors[:10]}}
-        text = re.sub(r"<[^>]+>", " ", body)
-        text = re.sub(r"\s+", " ", text).strip()
-        raise CloudProviderError("eQSL OutBox download did not return ADIF" + (f": {text[:300]}" if text else ""))
-
-    def test_connection(self) -> Dict[str, Any]:
-        response = self.client.get(urljoin(self.base_url, "DisplayLastUploadDate.cfm"), params=self._params())
-        response.raise_for_status()
-        body = re.sub(r"<[^>]+>", " ", html.unescape(response.text))
-        if "invalid" in body.lower() and "password" in body.lower():
-            raise CloudProviderError("eQSL rejected the credentials")
-        return {"ok": True, "message": re.sub(r"\s+", " ", body).strip()[:250]}
-
-    def add_qso(self, record: Dict[str, Any]) -> Dict[str, Any]:
-        auth = self._required()
-        qth = str(self.credentials.get("qth_nickname") or "").strip()
-        payload_record = dict(record)
-        payload_record["EQSL_USER"] = auth["Username"]
-        payload_record["EQSL_PSWD"] = auth["Password"]
-        if qth:
-            payload_record["APP_EQSL_QTH_NICKNAME"] = qth
-        response = self.client.post(urljoin(self.base_url, "ImportADIF.cfm"), data={"ADIFData": record_to_adif(payload_record)})
-        response.raise_for_status()
-        body = re.sub(r"<[^>]+>", " ", html.unescape(response.text))
-        clean = re.sub(r"\s+", " ", body).strip()
-        if "0 out of" in clean.lower() or "error" in clean.lower():
-            raise CloudProviderError(clean[:500])
-        return {"ok": True, "message": clean[:500]}
-
-
-PROVIDERS = {
-    "QRZ": QRZCloudAdapter,
-    "WRL": WRLCloudAdapter,
-    "CLUBLOG": ClubLogCloudAdapter,
-    "EQSL": EQSLCloudAdapter,
-}
-
-
-def adapter_for(provider: str, credentials: Dict[str, Any], client: Optional[httpx.Client] = None) -> CloudLogAdapter:
-    name = provider.strip().upper()
-    cls = PROVIDERS.get(name)
-    if not cls:
-        raise CloudProviderError(f"Unsupported provider: {provider}")
-    return cls(credentials, client=client)

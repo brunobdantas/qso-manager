@@ -5,12 +5,12 @@ import httpx
 
 from app.adapters.cloud_logs import (
     ClubLogCloudAdapter,
-    EQSLCloudAdapter,
-    QRZCloudAdapter,
     WRLCloudAdapter,
     CloudProviderError,
     record_to_adif,
 )
+from app.adapters.eqsl_cloud import EQSLCloudAdapter
+from app.adapters.qrz_cloud import QRZCloudAdapter
 from app.adapters.online_providers import LoTWConfirmationAdapter
 
 
