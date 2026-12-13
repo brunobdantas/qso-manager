@@ -235,28 +235,49 @@ jobs:
 
   publish-release:
     needs: build-installer
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Publishes the release for the version in VERSION. On main this runs
+    # once per version: when the release already has this platform's file,
+    # nothing is uploaded, so later commits never replace published files.
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check tag matches VERSION
+      - name: Decide whether to publish
+        id: decide
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(cat VERSION)
-          test "${{ github.ref_name }}" = "v$VERSION" || { echo "Tag ${{ github.ref_name }} does not match VERSION $VERSION"; exit 1; }
+          TAG="v$VERSION"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "$TAG" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match VERSION $VERSION"; exit 1
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null | grep -q '\.exe$'; then
+            echo "Release $TAG already has its .exe; nothing to publish."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/download-artifact@v4
+        if: steps.decide.outputs.publish == 'true'
         with:
           name: PU2BRU-QSO-Manager-Windows-Setup
           path: release-files
 
       - name: Attach files to the GitHub release
+        if: steps.decide.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: QSO Manager ${{ github.ref_name }}
+          tag_name: ${{ steps.decide.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: QSO Manager ${{ steps.decide.outputs.tag }}
+          body_path: docs/releases/${{ steps.decide.outputs.tag }}.md
+          make_latest: true
           files: release-files/*
           fail_on_unmatched_files: true
