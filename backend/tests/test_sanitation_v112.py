@@ -194,3 +194,44 @@ def test_eqsl_flagged_presence_never_consumes_an_ordinary_or_ambiguous_match():
                                _qso("EA4IQ", "10:57:30")], "EQSL")
     matched, _, _, _ = cmp._match_logbooks(qr[:1], ordinary)
     assert len(matched) == 1 and matched[0][1].index == 1
+
+
+def test_source_counters_account_for_swl_without_inflating_presence(tmp_path):
+    service = _service(tmp_path)
+    service.snapshots.save("QRZ", [_qso("EA4IQ"), _qso("EA5GMC")], {"coverage": "API_FULL_SYNC"})
+    eq = [_qso("EA4IQ", APP_EQSL_SWL="Y"), _qso("EA5GMC"),
+          _qso("PY6091SWL", APP_EQSL_SWL="Y")]
+    service.snapshots.save("EQSL", eq, {"coverage": "API_FULL_SYNC", "download_strategy": "OUTBOX_ADIF_FILE"})
+    QSOManagerWorkspace.invalidate_cache()
+    workspace = service._workspace()
+    boot = service.bootstrap()
+    counts = boot["workspace"]["source_counts"]["EQSL"]
+    assert counts == {"raw_records": 3, "comparable_records": 2, "excluded_swl": 1,
+                      "unclassified_records": 0, "matched": 2, "missing": 0, "extra": 0,
+                      "presence_rate": 100.0}
+    assert service.bootstrap()["workspace"]["source_counts"]["EQSL"] == counts
+    assert workspace.query(provider="EQSL", missing_in="QRZ")["total"] == 0
+    assert workspace.query(provider="QRZ", missing_in="EQSL")["total"] == 0
+    engine = IntegrityService(workspace=workspace, store=IntegrityStore(tmp_path))
+    metrics = engine.report()["summary"]["providers"]["EQSL"]
+    for key in ("raw_records", "comparable_records", "excluded_swl", "unclassified_records",
+                "matched", "missing", "extra", "presence_rate"):
+        assert metrics[key] == counts[key]
+    assert service.snapshots.load("EQSL")["records"] == eq
+
+
+def test_source_counters_explain_real_missing_extra_and_unclassifiable_records(tmp_path):
+    service = _service(tmp_path)
+    service.snapshots.save("QRZ", [_qso("EA4IQ"), _qso("EA5GMC")], {"coverage": "API_FULL_SYNC"})
+    service.snapshots.save("EQSL", [_qso("EA4IQ"), _qso("K9EXTRA"),
+                                    _qso("PY6091SWL"), {"COMMENT": "invalid"}],
+                           {"coverage": "API_FULL_SYNC", "download_strategy": "OUTBOX_ADIF_FILE"})
+    QSOManagerWorkspace.invalidate_cache()
+    workspace = service._workspace()
+    c = workspace.options()["source_counts"]["EQSL"]
+    assert (c["raw_records"], c["comparable_records"], c["excluded_swl"], c["unclassified_records"]) == (4, 2, 1, 1)
+    assert (c["matched"], c["missing"], c["extra"]) == (1, 1, 1)
+    assert workspace.query(provider="EQSL", missing_in="QRZ")["total"] == c["extra"]
+    assert workspace.query(provider="QRZ", missing_in="EQSL")["total"] == c["missing"]
+    service.set_source_scope("EQSL", "OUT_OF_SCOPE")
+    assert "EQSL" not in workspace.options()["source_counts"]

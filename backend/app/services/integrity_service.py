@@ -308,7 +308,8 @@ class IntegrityService:
         }
 
     def _analyze(self) -> dict:
-        rows, _ = self.workspace._cached()
+        rows, workspace_options = self.workspace._cached()
+        source_counts = workspace_options.get("source_counts", {})
         summaries = {p: self.workspace.hub.snapshots.summary(p) for p in ("QRZ", *PROVIDERS)}
         active_providers = set(self.workspace.active_providers())
         full = {p for p in PROVIDERS if p in active_providers and
@@ -350,6 +351,16 @@ class IntegrityService:
                         "scope": "ACTIVE" if p in active_providers else "OUT_OF_SCOPE",
                         "stale": p in active_providers and (is_stale(summaries[p].get("downloaded_at")) or is_stale(summaries["QRZ"].get("downloaded_at"))),
                         "last_update": summaries[p].get("downloaded_at")} for p in PROVIDERS}
+        # Preserve the raw records API for compatibility; the comparable
+        # count and exclusions come from the same workspace as the Log.
+        for p, metrics in counters.items():
+            counts = source_counts.get(p)
+            metrics["raw_records"] = metrics["records"]
+            metrics["comparable_records"] = counts["comparable_records"] if counts else None
+            metrics["excluded_swl"] = counts["excluded_swl"] if counts else None
+            metrics["unclassified_records"] = counts["unclassified_records"] if counts else None
+            metrics["comparison_ready"] = bool(p in full and counts and counts["matched"] is not None)
+            metrics["presence_rate"] = counts["presence_rate"] if metrics["comparison_ready"] else None
         cases = []
         for row in rows:
             refs = row["refs"]
@@ -487,7 +498,8 @@ class IntegrityService:
         for case in cases:
             severity_counts[case.get("severity") or "REVIEW"] += 1
         summary = {"reference": "QRZ",
-                   "reference_records": summaries["QRZ"].get("records") or 0,
+                   "reference_records": source_counts.get("QRZ", {}).get("comparable_records", 0),
+                   "reference_raw_records": summaries["QRZ"].get("records") or 0,
                    "cases": len(cases), "by_kind": dict(by_kind),
                    "by_severity": dict(severity_counts),
                    "review_cases": severity_counts["HIGH"] + severity_counts["REVIEW"],
