@@ -1,6 +1,12 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { Search } from 'lucide-react'
 import { NavIcon, RefreshIcon } from './components/icons.jsx'
+import {
+  CommandPalette,
+  openCommandPalette,
+} from './components/CommandPalette.jsx'
 import { ConfirmHost } from './components/ConfirmHost.jsx'
+import { QsoDrawer } from './components/QsoDrawer.jsx'
 import { ThemeToggle } from './components/ThemeToggle.jsx'
 import { Button, Notice } from './components/ui.jsx'
 import { api } from './lib/api.js'
@@ -8,15 +14,16 @@ import { NAV } from './lib/constants.js'
 import { fmt } from './lib/format.js'
 import { useHashRoute } from './lib/route.js'
 import { VERSION } from './lib/version.js'
-import { InboxPage } from './pages/InboxPage.jsx'
-import { IntegrityPage } from './pages/IntegrityPage.jsx'
 import { LogPage } from './pages/LogPage.jsx'
 import { Overview } from './pages/Overview.jsx'
+import { ReconcilePage } from './pages/ReconcilePage.jsx'
 import { QslPage } from './pages/QslPage.jsx'
 import { SourcesPage } from './pages/SourcesPage.jsx'
 import { ToolsPage } from './pages/ToolsPage.jsx'
 
-const ROUTES = NAV.map(([id]) => id)
+// 'integrity' is the Integridade tab of Conciliação; it keeps its own URL.
+const ROUTES = [...NAV.map(([id]) => id), 'integrity']
+const navOf = (page) => (page === 'integrity' ? 'inbox' : page)
 
 export default function App900() {
   const [page, setPage] = useHashRoute(ROUTES, 'overview')
@@ -30,7 +37,8 @@ export default function App900() {
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(''),
     [syncJob, setSyncJob] = useState(null),
-    [indexing, setIndexing] = useState(true)
+    [indexing, setIndexing] = useState(true),
+    [paletteQso, setPaletteQso] = useState(null)
   async function refresh() {
     const b = await api('/api/product/bootstrap')
     setBoot(b)
@@ -171,6 +179,22 @@ export default function App900() {
     // Opening QSL triggers its lazy analysis through the effect below.
     setPage(n)
   }
+  const paletteActions = useMemo(
+    () => [
+      { id: 'sync', label: 'Atualizar todas as fontes', run: () => syncAll() },
+      {
+        id: 'recalc',
+        label: 'Recalcular conciliação',
+        run: () => {
+          setPage('inbox')
+          refreshIssues()
+        },
+      },
+    ],
+    // syncAll and refreshIssues read current state when they run.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
   async function refreshAfterQslChange() {
     await refresh()
     await refreshQsl()
@@ -188,12 +212,21 @@ export default function App900() {
             <small>PU2BRU · v{VERSION}</small>
           </span>
         </div>
+        <button
+          type="button"
+          className="u-cmdk-trigger"
+          onClick={openCommandPalette}
+        >
+          <Search size={15} aria-hidden="true" />
+          Buscar
+          <kbd>Ctrl K</kbd>
+        </button>
         <nav aria-label="Principal">
           {NAV.map(([id, label]) => (
             <button
               key={id}
-              className={page === id ? 'active' : ''}
-              aria-current={page === id ? 'page' : undefined}
+              className={navOf(page) === id ? 'active' : ''}
+              aria-current={navOf(page) === id ? 'page' : undefined}
               onClick={() => nav(id)}
             >
               <i>
@@ -271,10 +304,14 @@ export default function App900() {
               />
             )}{' '}
             {page === 'log' && <LogPage workspace={boot.workspace} />}{' '}
-            {page === 'inbox' && (
-              <InboxPage issues={boot.issues} onRefresh={refreshIssues} />
+            {(page === 'inbox' || page === 'integrity') && (
+              <ReconcilePage
+                tab={page === 'integrity' ? 'integrity' : 'queue'}
+                issues={boot.issues}
+                onRefresh={refreshIssues}
+                navigate={nav}
+              />
             )}{' '}
-            {page === 'integrity' && <IntegrityPage />}{' '}
             {page === 'qsl' && (
               <QslPage
                 qsl={boot.qsl}
@@ -305,12 +342,21 @@ export default function App900() {
           </>
         )}
       </main>
+      <CommandPalette
+        nav={NAV}
+        actions={paletteActions}
+        navigate={nav}
+        onOpenQso={setPaletteQso}
+      />
+      {paletteQso && (
+        <QsoDrawer logicalId={paletteQso} onClose={() => setPaletteQso(null)} />
+      )}
       <ConfirmHost />
       <nav className="u-bottom">
         {NAV.map(([id, label]) => (
           <button
             key={id}
-            className={page === id ? 'active' : ''}
+            className={navOf(page) === id ? 'active' : ''}
             onClick={() => nav(id)}
           >
             <i>

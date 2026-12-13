@@ -36,9 +36,9 @@ describe('App900 shell', () => {
     for (const [, label] of NAV) {
       expect(within(sidebar).getByText(label)).toBeInTheDocument()
     }
-    expect(
-      within(sidebar).getByText('Visão geral').closest('button'),
-    ).toHaveClass('active')
+    expect(within(sidebar).getByText('Painel').closest('button')).toHaveClass(
+      'active',
+    )
   })
 
   it('asks the backend for status and active sync jobs on start', () => {

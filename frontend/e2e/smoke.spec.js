@@ -1,11 +1,10 @@
 import { expect, test } from '@playwright/test'
 
 const AREAS = [
-  'Visão geral',
+  'Painel',
   'Log',
-  'Pendências',
-  'Integridade',
-  'QSL',
+  'Conciliação',
+  'QSL e Awards',
   'Fontes',
   'Ferramentas',
 ]
@@ -65,6 +64,42 @@ test('each area has its own URL and the back button works', async ({
     'aria-current',
     'page',
   )
+})
+
+test('Conciliação joins the queue and the Integridade tools', async ({
+  page,
+}) => {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto('/#/inbox')
+  const nav = page.locator('.u-sidebar nav')
+  const reconcile = nav.getByRole('button', { name: /Conciliação/ })
+  await expect(reconcile).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByText('Fila limpa')).toBeVisible()
+  await page.getByRole('tab', { name: 'Integridade' }).click()
+  await expect(page).toHaveURL(/#\/integrity$/)
+  await expect(reconcile).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('tab', { name: 'Integridade' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await page.goBack()
+  await expect(page).toHaveURL(/#\/inbox$/)
+  expect(errors).toEqual([])
+})
+
+test('Ctrl+K opens the command palette and jumps to an area', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(page.locator('.u-sidebar nav')).toBeVisible()
+  await page.keyboard.press('Control+k')
+  const input = page.getByRole('combobox')
+  await expect(input).toBeFocused()
+  await input.fill('fontes')
+  await input.press('Enter')
+  await expect(page).toHaveURL(/#\/sources$/)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
 test('the log streams large imports into a virtualized table', async ({

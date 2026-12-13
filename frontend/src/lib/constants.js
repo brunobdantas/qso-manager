@@ -1,9 +1,8 @@
 export const NAV = [
-  ['overview', 'Visão geral', '⌂'],
+  ['overview', 'Painel', '⌂'],
   ['log', 'Log', '◎'],
-  ['inbox', 'Pendências', '!'],
-  ['integrity', 'Integridade', '◈'],
-  ['qsl', 'QSL', '✓'],
+  ['inbox', 'Conciliação', '!'],
+  ['qsl', 'QSL e Awards', '✓'],
   ['sources', 'Fontes', '◉'],
   ['tools', 'Ferramentas', '⌘'],
 ]
