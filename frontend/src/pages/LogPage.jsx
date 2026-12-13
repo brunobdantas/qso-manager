@@ -7,6 +7,7 @@ import { QsoDrawer } from '../components/QsoDrawer.jsx'
 import { Button, Empty, Notice } from '../components/ui.jsx'
 import { api, downloadBlob } from '../lib/api.js'
 import { fmt, short } from '../lib/format.js'
+import { SkeletonRows } from '../components/Skeleton.jsx'
 
 const PAGE_SIZE = 200
 const ROW_HEIGHT = 52
@@ -333,7 +334,7 @@ export function LogPage({ workspace }) {
             )}
           </tbody>
         </table>
-        {log.isPending && <div className="u-loading">Carregando log…</div>}
+        {log.isPending && <SkeletonRows rows={10} label="Carregando log" />}
         {!log.isPending && !rows.length && (
           <Empty title="Nenhum QSO encontrado">
             Ajuste os filtros ou atualize as fontes.

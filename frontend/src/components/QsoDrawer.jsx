@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Badge, Notice } from './ui.jsx'
 import { api } from '../lib/api.js'
 import { short } from '../lib/format.js'
+import { Skeleton, SkeletonRows } from './Skeleton.jsx'
 
 export function QsoDrawer({ logicalId, onClose }) {
   const [data, setData] = useState(null),
@@ -24,7 +25,7 @@ export function QsoDrawer({ logicalId, onClose }) {
         <div className="u-drawer-head">
           <div>
             <small>DETALHE DO QSO</small>
-            <h2>{data?.call || 'Carregando…'}</h2>
+            <h2>{data?.call || <Skeleton width={140} height={26} />}</h2>
             {data && (
               <p>
                 {data.date} {data.time} · {data.band} · {data.mode}
@@ -34,6 +35,7 @@ export function QsoDrawer({ logicalId, onClose }) {
           <button onClick={onClose}>×</button>
         </div>
         {msg && <Notice tone="error">{msg}</Notice>}
+        {!data && !msg && <SkeletonRows rows={8} label="Carregando QSO" />}
         {data && (
           <>
             <div className="u-detail-kpis">

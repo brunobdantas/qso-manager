@@ -50,6 +50,12 @@
 
 ## [Não lançado]
 
+### Barra de status, notificações e carregamento
+
+- Barra de status fixa no rodapé: cada fonte com indicador de estado e há quanto tempo foi atualizada, o progresso da atualização em andamento, os casos pendentes da Conciliação e o botão Atualizar tudo.
+- Avisos globais viram notificações (toasts) que somem sozinhas; erros ficam mais tempo, são anunciados a leitores de tela e podem ser fechados.
+- Esqueletos de carregamento no Log, na Conciliação, na Central de QSL e no detalhe do QSO, no lugar de textos “Carregando…”. Respeitam a preferência de movimento reduzido.
+
 ### Backup antes de atualizar o banco
 
 - Antes de qualquer migração num banco que já tem dados, o QSO Manager salva uma cópia consistente em `backups/pre-migration` (API de backup online do SQLite), confere a cópia com `PRAGMA integrity_check` e guarda as 10 mais recentes.

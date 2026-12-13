@@ -102,6 +102,16 @@ test('Ctrl+K opens the command palette and jumps to an area', async ({
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
+test('the status bar syncs and reports the result in a toast', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const bar = page.locator('footer[aria-label="Status das fontes"]')
+  await expect(bar).toBeVisible()
+  await bar.getByRole('button', { name: 'Atualizar todas as fontes' }).click()
+  await expect(page.locator('.u-toast').first()).toBeVisible()
+})
+
 test('the log streams large imports into a virtualized table', async ({
   page,
 }) => {

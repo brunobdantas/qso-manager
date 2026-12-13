@@ -4,6 +4,7 @@ import { Badge, Button, Empty, Notice, PageHead } from '../components/ui.jsx'
 import { api } from '../lib/api.js'
 import { fmt, providerName } from '../lib/format.js'
 import { IntegrityPage } from './IntegrityPage.jsx'
+import { SkeletonRows } from '../components/Skeleton.jsx'
 
 // One queue for everything that needs attention (Pendências), with the
 // advanced integrity tools (cases, assisted fixes, audit, monitor) one tab
@@ -149,7 +150,9 @@ function QueueDetail({ item, onOpenIntegrity }) {
       </header>
       <p className="u-rec-why">{explain(item)}</p>
       {detail.isError && <Notice tone="error">{detail.error.message}</Notice>}
-      {detail.isPending && <p className="u-muted">Carregando registros…</p>}
+      {detail.isPending && (
+        <SkeletonRows rows={6} label="Carregando registros" />
+      )}
       {detail.data && (
         <div className="u-rec-compare" role="region" aria-label="Comparação">
           <table>

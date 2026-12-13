@@ -10,6 +10,7 @@ import {
 import { api } from '../lib/api.js'
 import { dt, fmt } from '../lib/format.js'
 import { confirmAction } from '../lib/confirm.js'
+import { SkeletonRows } from '../components/Skeleton.jsx'
 
 export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
   const s = qsl?.summary || {}
@@ -102,7 +103,12 @@ export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
         }
       />
       {(qsl?.lazy || qsl?.loading) && (
-        <div className="u-loading">Analisando evidências QSL sob demanda…</div>
+        <>
+          <div className="u-loading">
+            Analisando evidências QSL sob demanda…
+          </div>
+          <SkeletonRows rows={5} label="Analisando evidências QSL" />
+        </>
       )}
       <div className="u-metrics static">
         <div>
