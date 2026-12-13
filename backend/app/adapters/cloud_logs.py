@@ -6,6 +6,7 @@ operations are deliberately small, explicit and provider-capability aware.
 from __future__ import annotations
 
 import re
+import threading
 import time
 from abc import ABC, abstractmethod
 from datetime import datetime, UTC
@@ -144,27 +145,58 @@ class WRLCloudAdapter(CloudLogAdapter):
         self._cached_headers = cached
         return cached
 
-    def _rate_gate(self) -> tuple[Any, float]:
-        import threading
-        lock = getattr(self, "_rl_lock", None)
-        if lock is None:
-            lock = threading.Lock()
-            self._rl_lock = lock
-            self._rl_until = 0.0
-        return lock, float(getattr(self, "_rl_until", 0.0))
+    # WRL Developer API budget (OpenAPI, 2026-12): 120 reads/min, 20,000 reads/day and
+    # GET /v1/contacts returns at most 100 rows, so a full download of N QSOs needs
+    # N/100 reads and cannot beat N/12000 minutes. Reads use the whole per-minute
+    # budget as fast as the X-RateLimit-* headers allow and stop just before it runs
+    # out, so a download never trips a 429 (whose Retry-After can stall every worker
+    # for up to a minute). Without those headers reads are paced under the budget.
+    # Shared by all adapter instances.
+    PAGE_SIZE = 100
+    READS_PER_MINUTE = 115
+    read_interval = 60.0 / READS_PER_MINUTE
+    PARALLEL_WORKERS = 12
+    # Bruno's rule: every "Atualizar" downloads the whole logbook, because the API has
+    # no feed of contacts edited or deleted on the WRL site.
+    FULL_ON_EVERY_SYNC = True
+    FULL_REFRESH_DAYS = 7
+    _pace_lock = threading.Lock()
+    _next_read_slot = 0.0
+    _rl_until = 0.0
+    _header_paced = False
 
     def _wait_rate_gate(self) -> None:
-        lock, until = self._rate_gate()
-        wait = until - time.monotonic()
+        cls = WRLCloudAdapter
+        with cls._pace_lock:
+            now = time.monotonic()
+            slot = max(now, cls._next_read_slot, cls._rl_until)
+            cls._next_read_slot = slot + (0.0 if cls._header_paced else cls.read_interval)
+        wait = slot - now
         if wait > 0:
             time.sleep(wait)
 
     def _trip_rate_gate(self, delay: float) -> None:
-        lock, _ = self._rate_gate()
+        cls = WRLCloudAdapter
         target = time.monotonic() + delay
-        with lock:
-            if target > float(getattr(self, "_rl_until", 0.0)):
-                self._rl_until = target
+        with cls._pace_lock:
+            if target > cls._rl_until:
+                cls._rl_until = target
+
+    def _observe_rate_headers(self, headers: Any) -> None:
+        try:
+            limit = int(headers.get("X-RateLimit-Limit") or 0)
+            remaining = int(headers.get("X-RateLimit-Remaining"))
+            reset = float(headers.get("X-RateLimit-Reset") or 0)
+        except (TypeError, ValueError):
+            return
+        cls = WRLCloudAdapter
+        if not 0 < limit <= 1000 or reset <= 0:
+            return  # Not the per-minute read window; keep fixed pacing.
+        cls._header_paced = True
+        # Keep one slot per worker that may already be in flight.
+        if remaining <= self.PARALLEL_WORKERS:
+            delay = reset - time.time() if reset > 1_000_000_000 else reset
+            self._trip_rate_gate(min(max(delay, 0.0) + 0.5, 65.0))
 
     def _request(self, method: str, path: str, **kwargs: Any) -> Dict[str, Any]:
         # Read requests can retry safely. Never replay POST/PATCH/DELETE automatically.
@@ -194,13 +226,8 @@ class WRLCloudAdapter(CloudLogAdapter):
                 continue
             if response.status_code == 429:
                 raise CloudProviderError("WRL rate limit reached; retry after " + response.headers.get("Retry-After", "?") + " seconds")
-            remaining_hdr = response.headers.get("X-RateLimit-Remaining")
-            if remaining_hdr is not None:
-                try:
-                    if int(remaining_hdr) < 4:
-                        self._trip_rate_gate(0.5)
-                except ValueError:
-                    pass
+            if method.upper() == "GET":
+                self._observe_rate_headers(response.headers)
             if response.status_code == 204 or not response.content:
                 payload = {"data": None, "meta": {}, "error": None}
             else:
@@ -272,6 +299,16 @@ class WRLCloudAdapter(CloudLogAdapter):
         return {k: v for k, v in record.items() if v is not None and v != ""}
 
     @staticmethod
+    def _parse_stamp(value: Any) -> Optional[datetime]:
+        if not value:
+            return None
+        try:
+            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+    @staticmethod
     def _record_dt(record: Dict[str, Any]) -> Optional[datetime]:
         d = record.get("QSO_DATE")
         t = record.get("TIME_ON") or "00:00:00"
@@ -336,9 +373,7 @@ class WRLCloudAdapter(CloudLogAdapter):
     ) -> Dict[str, Any]:
         # Cursor pagination must remain sequential within a window, but full syncs can
         # partition historical time ranges across parallel workers using `since`/`until`.
-        from concurrent.futures import ThreadPoolExecutor, as_completed
         from datetime import timedelta
-        import threading
 
         records: List[Dict[str, Any]] = []
         cursor: Optional[str] = None
@@ -346,7 +381,7 @@ class WRLCloudAdapter(CloudLogAdapter):
         pages = 0
         started = time.monotonic()
         requested_logbook = self.credentials.get("logbook_id")
-        page_size = 250  # Negotiate on first page, fall back to 100 on 400/422.
+        page_size = self.PAGE_SIZE  # WRL maximum; larger values are rejected.
         incremental_active = bool(prev_by_id)
         consecutive_unchanged = 0
         last_stamp: Optional[str] = None
@@ -361,19 +396,15 @@ class WRLCloudAdapter(CloudLogAdapter):
                 params["logbookId"] = requested_logbook
             if since:
                 params["since"] = since
-            try:
-                payload = self._request("GET", "/v1/contacts", params=params)
-            except CloudProviderError as exc:
-                if pages == 0 and page_size != 100 and "WRL_PAGE_SIZE_UNSUPPORTED" in str(exc):
-                    page_size = 100
-                    continue
-                raise
+            payload = self._request("GET", "/v1/contacts", params=params)
             contacts = payload.get("data") or []
             if not isinstance(contacts, list):
                 raise CloudProviderError("WRL contacts endpoint returned an invalid data collection")
             meta = payload.get("meta") or {}
             if incremental_active:
-                remote_total = meta.get("total") or meta.get("totalCount") or meta.get("count")
+                # meta.count is the number of rows in *this page*, never the logbook size;
+                # treating it as a total made every incremental sync fall back to full.
+                remote_total = meta.get("total") or meta.get("totalCount")
                 if isinstance(remote_total, int) and remote_total < len(prev_by_id or {}):
                     # Remote deletions detected; fall back to full sync so deleted records are removed.
                     incremental_active = False
@@ -436,61 +467,14 @@ class WRLCloudAdapter(CloudLogAdapter):
                         prev_bound = lower
                     windows.append((None, prev_bound.strftime("%Y-%m-%dT%H:%M:%SZ")))
 
-                    progress_lock = threading.Lock()
-                    total_pages = pages
-                    total_count = len(records)
-
-                    def on_worker_page(count: int) -> None:
-                        nonlocal total_pages, total_count
-                        with progress_lock:  # noqa: B023 - workers finish inside this iteration
-                            total_pages += 1
-                            total_count += count
-                            if progress_callback is not None:
-                                progress_callback(total_pages, total_count, round(time.monotonic() - started, 2))
-
-                    all_records = list(records)
-                    with ThreadPoolExecutor(max_workers=12, thread_name_prefix="wrl-win") as pool:
-                        futures = [
-                            pool.submit(
-                                self._fetch_window,
-                                page_size=page_size,
-                                since=w_since,
-                                until=w_until,
-                                on_page=on_worker_page,
-                            )
-                            for w_since, w_until in windows
-                        ]
-                        for fut in as_completed(futures):
-                            win_recs, _ = fut.result()
-                            all_records.extend(win_recs)
-
-                    # Deduplicate boundary overlaps by APP_WRL_ID and sort newest-first.
-                    deduped: List[Dict[str, Any]] = []
-                    seen_ids = set()
-                    for rec in all_records:
-                        wrl_id = rec.get("APP_WRL_ID")
-                        if wrl_id:
-                            if wrl_id in seen_ids:
-                                continue
-                            seen_ids.add(wrl_id)
-                        deduped.append(rec)
-                    deduped.sort(
-                        key=lambda r: (str(r.get("QSO_DATE") or ""), str(r.get("TIME_ON") or "")),
-                        reverse=True,
+                    return self._download_windows(
+                        windows,
+                        page_size=page_size,
+                        started=started,
+                        progress_callback=progress_callback,
+                        seed_records=records,
+                        seed_pages=pages,
                     )
-                    return {
-                        "records": deduped,
-                        "stopped_early": False,
-                        "remote_deletion_detected": False,
-                        "metadata": {
-                            "pages": total_pages,
-                            "coverage": "API_FULL_SYNC",
-                            "page_size_requested": page_size,
-                            "logbook_id": requested_logbook,
-                            "parallel_windows": len(windows),
-                            "duration_seconds": round(time.monotonic() - started, 2),
-                        },
-                    }
 
             if next_cursor == cursor or next_cursor in seen_cursors:
                 raise CloudProviderError("WRL pagination repeated a cursor; previous snapshot was preserved")
@@ -510,10 +494,105 @@ class WRLCloudAdapter(CloudLogAdapter):
             },
         }
 
-    def fetch_all(self, progress_callback=None) -> Dict[str, Any]:
-        result = self._fetch_pages(progress_callback=progress_callback, allow_parallel=True)
+    def _download_windows(
+        self,
+        windows: List[tuple[Optional[str], Optional[str]]],
+        *,
+        page_size: int,
+        started: float,
+        progress_callback=None,
+        seed_records: Optional[List[Dict[str, Any]]] = None,
+        seed_pages: int = 0,
+    ) -> Dict[str, Any]:
+        """Download time windows in parallel, then merge newest-first without duplicates."""
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        progress_lock = threading.Lock()
+        all_records = list(seed_records or [])
+        total_pages = seed_pages
+        total_count = len(all_records)
+
+        def on_worker_page(count: int) -> None:
+            nonlocal total_pages, total_count
+            with progress_lock:
+                total_pages += 1
+                total_count += count
+                if progress_callback is not None:
+                    progress_callback(total_pages, total_count, round(time.monotonic() - started, 2))
+
+        with ThreadPoolExecutor(max_workers=self.PARALLEL_WORKERS, thread_name_prefix="wrl-win") as pool:
+            futures = [
+                pool.submit(self._fetch_window, page_size=page_size, since=w_since, until=w_until, on_page=on_worker_page)
+                for w_since, w_until in windows
+            ]
+            for fut in as_completed(futures):
+                win_recs, _ = fut.result()
+                all_records.extend(win_recs)
+
+        # Window bounds are inclusive on both sides: drop the overlaps by WRL id.
+        deduped: List[Dict[str, Any]] = []
+        seen_ids = set()
+        for rec in all_records:
+            wrl_id = rec.get("APP_WRL_ID")
+            if wrl_id:
+                if wrl_id in seen_ids:
+                    continue
+                seen_ids.add(wrl_id)
+            deduped.append(rec)
+        deduped.sort(key=lambda r: (str(r.get("QSO_DATE") or ""), str(r.get("TIME_ON") or "")), reverse=True)
+        return {
+            "records": deduped,
+            "stopped_early": False,
+            "remote_deletion_detected": False,
+            "metadata": {
+                "pages": total_pages,
+                "coverage": "API_FULL_SYNC",
+                "page_size_requested": page_size,
+                "logbook_id": self.credentials.get("logbook_id"),
+                "parallel_windows": len(windows),
+                "duration_seconds": round(time.monotonic() - started, 2),
+            },
+        }
+
+    def _balanced_windows(self, previous_records: List[Dict[str, Any]]) -> List[tuple[Optional[str], Optional[str]]]:
+        """Split the log into equal slices using the dates of the last snapshot.
+
+        With equal slices every worker finishes at about the same time, so a full
+        download is limited only by the API read budget and not by one long window
+        paged sequentially at the end. The first and last slices are open-ended, so
+        QSOs added (or back-dated) since the last snapshot are still covered.
+        """
+        stamps = sorted(
+            dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+            for dt in (self._record_dt(r) for r in previous_records)
+            if dt is not None
+        )
+        slices = min(self.PARALLEL_WORKERS, len(stamps) // self.PAGE_SIZE)
+        if slices < 2:
+            return []
+        bounds: List[str] = []
+        for i in range(1, slices):
+            stamp = stamps[i * len(stamps) // slices]
+            if not bounds or stamp > bounds[-1]:
+                bounds.append(stamp)
+        edges: List[Optional[str]] = [None, *bounds, None]
+        return [(edges[i], edges[i + 1]) for i in range(len(edges) - 1)]
+
+    def fetch_all(self, progress_callback=None, previous_records: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+        windows = self._balanced_windows(previous_records or [])
+        if windows:
+            result = self._download_windows(
+                windows,
+                page_size=self.PAGE_SIZE,
+                started=time.monotonic(),
+                progress_callback=progress_callback,
+            )
+            result["metadata"]["window_strategy"] = "balanced_from_snapshot"
+        else:
+            result = self._fetch_pages(progress_callback=progress_callback, allow_parallel=True)
         result["metadata"]["sync_mode"] = "full"
         result["metadata"]["incremental_streak"] = 0
+        result["metadata"]["last_full_sync_at"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         return {"records": result["records"], "metadata": result["metadata"]}
 
     def fetch_incremental(
@@ -524,6 +603,8 @@ class WRLCloudAdapter(CloudLogAdapter):
     ) -> Dict[str, Any]:
         from datetime import timedelta
 
+        if self.FULL_ON_EVERY_SYNC:
+            force_full = True
         prev = previous_snapshot or {}
         prev_records = list(prev.get("records") or [])
         prev_meta = dict(prev.get("metadata") or {})
@@ -531,22 +612,39 @@ class WRLCloudAdapter(CloudLogAdapter):
         prev_logbook = (str(prev_meta.get("logbook_id") or "").strip()) or None
         streak = int(prev_meta.get("incremental_streak") or 0)
 
+        # Incremental syncs only see new QSOs (the API has no "updated since" or deleted
+        # feed), so a full refresh runs once a week to pick up edits/deletions made on
+        # the WRL site. Older snapshots without the stamp keep the 50-sync rule.
+        last_full = self._parse_stamp(prev_meta.get("last_full_sync_at"))
+        if last_full is None and prev_meta.get("sync_mode") == "full":
+            last_full = self._parse_stamp(prev.get("downloaded_at"))
+        if last_full is not None:
+            refresh_due = datetime.now(UTC) - last_full >= timedelta(days=self.FULL_REFRESH_DAYS)
+        else:
+            refresh_due = streak >= 50
         can_incremental = (
             not force_full
             and bool(prev_records)
             and prev_meta.get("coverage") == "API_FULL_SYNC"
             and prev_logbook == requested_logbook
-            and streak < 50
+            and not refresh_due
         )
         prev_by_id = {r["APP_WRL_ID"]: r for r in prev_records if r.get("APP_WRL_ID")} if can_incremental else {}
         if not prev_by_id:
-            return self.fetch_all(progress_callback=progress_callback)
+            same_logbook = prev_logbook == requested_logbook
+            return self.fetch_all(
+                progress_callback=progress_callback,
+                previous_records=prev_records if same_logbook else None,
+            )
 
         newest_dt = None
         for r in prev_records:
             dt = self._record_dt(r)
             if dt is not None and (newest_dt is None or dt > newest_dt):
                 newest_dt = dt
+        if newest_dt is not None:
+            # A mistyped future QSO date must not hide newly logged contacts.
+            newest_dt = min(newest_dt, datetime.now(UTC))
         since_iso = (newest_dt - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ") if newest_dt else None
 
         overlap_threshold = min(50, len(prev_by_id))
@@ -565,6 +663,7 @@ class WRLCloudAdapter(CloudLogAdapter):
         if not result["stopped_early"] and not since_iso:
             meta["sync_mode"] = "full"
             meta["incremental_streak"] = 0
+            meta["last_full_sync_at"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
             return {"records": fetched, "metadata": meta}
 
         fetched_ids = {r.get("APP_WRL_ID") for r in fetched if r.get("APP_WRL_ID")}
@@ -576,6 +675,10 @@ class WRLCloudAdapter(CloudLogAdapter):
         )
         meta["sync_mode"] = "incremental"
         meta["incremental_streak"] = streak + 1
+        if prev_meta.get("last_full_sync_at"):
+            meta["last_full_sync_at"] = prev_meta["last_full_sync_at"]
+        elif last_full is not None:
+            meta["last_full_sync_at"] = last_full.strftime("%Y-%m-%dT%H:%M:%SZ")
         meta["fetched_records"] = len(fetched)
         meta["reused_records"] = len(reused)
         return {"records": merged, "metadata": meta}

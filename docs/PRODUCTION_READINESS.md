@@ -1,8 +1,8 @@
-# Production Readiness — v2.0.1
+# Production Readiness — v2.0.2
 
 ## Supported production target
 
-**Windows 11 x64-compatible** is the production target for v2.0.1.
+**Windows 11 x64-compatible** is the production target for v2.0.2.
 
 The Android application is a companion preview. It intentionally does not claim parity for audited QRZ mutation.
 
