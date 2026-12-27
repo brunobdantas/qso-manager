@@ -48,6 +48,16 @@
 
 # Changelog
 
+## [2.0.3] - 2026-12-27
+
+### Master ADIF para o UltimateAAC
+
+- QSOs sem confirmação que só existem no LoTW ficam fora do Master. O LoTW nunca apaga um QSO, então os excluídos do QRZ voltavam e geravam crédito falso de awards. Os confirmados continuam, os casos ambíguos continuam bloqueando a exportação, e a auditoria CSV lista cada QSO deixado de fora (seção `excluded`).
+- Zonas CQ e ITU: o LoTW confirmado prevalece sobre o QRZ em qualquer divergência. Sem zona no LoTW, valem o histórico e o consenso do LoTW e, depois deles, a zona CQ do Club Log. O QRZ fica por último.
+- A cobertura mínima exigida do Master não conta os QSOs deixados de fora.
+- A tela mostra o snapshot do Club Log e a quantidade de QSOs deixados de fora. Sem o Club Log carregado, o Master é gerado do mesmo jeito.
+- A busca de envios repetidos do LoTW compara só QSOs do mesmo indicativo, data, banda e modo. Em um log de 28 mil QSOs, a montagem caiu de cerca de 2 minutos para 15 segundos.
+
 ## [2.0.2] - 2026-12-13
 
 ### Download completo do World Radio League mais rápido

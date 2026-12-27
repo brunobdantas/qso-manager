@@ -13,6 +13,8 @@ export function AwardMaster({ status }) {
   const providers = status?.providers || []
   const qrzSnap = providers.find((x) => x.provider === 'QRZ')?.snapshot || {}
   const lotwSnap = providers.find((x) => x.provider === 'LOTW')?.snapshot || {}
+  const clubSnap =
+    providers.find((x) => x.provider === 'CLUBLOG')?.snapshot || {}
   const lotwMeta = lotwSnap.metadata || {}
   const legacyLotw = lotwMeta.confirmations_only === true
   const snapshotReady =
@@ -136,9 +138,10 @@ export function AwardMaster({ status }) {
         <div>
           <h2>Master ADIF para awards</h2>
           <p>
-            Usa por padrão os snapshots já carregados em Fontes. QRZ enriquece
-            metadados; LoTW fornece o log completo e prevalece nos campos
-            geográficos de award.
+            Usa por padrão os snapshots já carregados em Fontes. O QRZ é a base;
+            o LoTW prevalece nos campos geográficos de award e o Club Log
+            completa a zona CQ. QSOs sem confirmação que só existem no LoTW
+            ficam de fora.
           </p>
         </div>
         <Badge
@@ -181,6 +184,15 @@ export function AwardMaster({ status }) {
                 {legacyLotw
                   ? 'Snapshot antigo: somente QSLs — atualize em Fontes'
                   : `${fmt(lotwMeta.confirmed_qsos || 0)} confirmados · ${stamp(lotwSnap.downloaded_at)}`}
+              </small>
+            </div>
+            <div>
+              <span>Club Log carregado</span>
+              <b>{fmt(clubSnap.records || 0)} QSOs</b>
+              <small>
+                {clubSnap.records
+                  ? stamp(clubSnap.downloaded_at)
+                  : 'Opcional: atualize em Fontes para corrigir a zona CQ'}
               </small>
             </div>
           </div>
@@ -283,7 +295,10 @@ export function AwardMaster({ status }) {
             <div>
               <span>QSOs no Master</span>
               <b>{fmt(merge.master_records)}</b>
-              <small>{fmt(merge.matched_pairs)} pareados</small>
+              <small>
+                {fmt(merge.matched_pairs)} pareados ·{' '}
+                {fmt(merge.lotw_only_unconfirmed_excluded)} deixados de fora
+              </small>
             </div>
             <div>
               <span>Grids únicos</span>

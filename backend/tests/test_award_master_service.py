@@ -278,24 +278,28 @@ def test_lotw_native_invalid_zone_flag_allows_explicit_correction():
     assert result["report"]["data_quality"]["lotw_explicit_invalid_cqz"] == 1
 
 
-def test_unexplained_zone_conflict_at_same_location_preserves_qrz_and_audits():
+def test_confirmed_lotw_zone_wins_over_qrz_at_same_location_and_is_audited():
     qrz = adif(adif_record(
-        CALL="IT9LCC", QSO_DATE="20260927", TIME_ON="122000", BAND="12M",
-        MODE="FT8", DXCC="248", GRIDSQUARE="JM78SF", CQZ="15", ITUZ="28",
+        CALL="KE8AKW", QSO_DATE="20150228", TIME_ON="122000", BAND="12M",
+        MODE="FT8", DXCC="291", GRIDSQUARE="EN80XV", CQZ="5", ITUZ="6",
     ))
     lotw = adif(adif_record(
-        CALL="IT9LCC", QSO_DATE="20260927", TIME_ON="122000", BAND="12M",
-        MODE="FT8", DXCC="248", GRIDSQUARE="JM78SF", CQZ="33", ITUZ="37",
+        CALL="KE8AKW", QSO_DATE="20150228", TIME_ON="122000", BAND="12M",
+        MODE="FT8", DXCC="291", GRIDSQUARE="EN80XV", CQZ="4", ITUZ="8",
         QSL_RCVD="Y",
     ))
+    clublog = adif(adif_record(
+        CALL="KE8AKW", QSO_DATE="20150228", TIME_ON="122000", BAND="12M",
+        MODE="FT8", DXCC="291", CQZ="5",
+    ))
 
-    result = AwardMasterService().build(qrz, lotw)
+    result = AwardMasterService().build(qrz, lotw, clublog)
 
-    assert "<CQZ:2>15" in result["content"]
-    assert "<ITUZ:2>28" in result["content"]
-    assert "<APP_QSOMGR_CQZ_SOURCE:10>QRZ_REVIEW" in result["content"]
+    assert "<CQZ:1>4" in result["content"]
+    assert "<ITUZ:1>8" in result["content"]
+    assert "<APP_QSOMGR_CQZ_SOURCE:4>LOTW" in result["content"]
     assert any(
-        item["field"] == "CQZ" and item["winner"] == "qrz_review"
+        item["field"] == "CQZ" and item["winner"] == "lotw"
         for item in result["report"]["conflicts"]["items"]
     )
 
@@ -862,3 +866,73 @@ def test_frequency_outside_the_band_is_dropped_and_audited():
     assert "<BAND:3>10m" in result["content"] or "<BAND:3>10M" in result["content"]
     assert result["report"]["data_quality"]["frequency_outside_band_removed"] == 1
     assert "fora da banda 10M" in AwardMasterService().audit_csv(result)
+
+
+def zone_qso(call, time_on="120000", **fields):
+    return adif_record(
+        CALL=call, QSO_DATE="20260405", TIME_ON=time_on, BAND="10M", **{"MODE": "FT8", **fields}
+    )
+
+
+def test_unconfirmed_lotw_only_qsos_are_left_out_and_audited():
+    qrz = adif(zone_qso("K1ABC", DXCC="291"))
+    lotw = adif(
+        zone_qso("K1ABC", DXCC="291", QSL_RCVD="Y"),
+        zone_qso("PT2MAF", DXCC="108", QSL_RCVD="Y"),
+        zone_qso("8Q0JIA", DXCC="159", QSL_RCVD="N"),
+    )
+
+    service = AwardMasterService()
+    result = service.certified_export(qrz, lotw)
+    report = result["report"]
+
+    assert "8Q0JIA" not in result["content"]
+    assert "PT2MAF" in result["content"]
+    assert report["merge"]["lotw_only"] == 1
+    assert report["merge"]["lotw_only_unconfirmed_excluded"] == 1
+    # The QSO left out does not count as lost coverage.
+    assert report["coverage"]["regressions"] == []
+    excluded = [row for row in service.audit_csv(result).splitlines() if row.startswith("excluded,")]
+    assert len(excluded) == 1 and "8Q0JIA" in excluded[0]
+
+
+def test_clublog_supplies_cq_zone_only_when_lotw_has_none():
+    qrz = adif(
+        zone_qso("KC9ICH", MODE="PSK31", DXCC="291", CQZ="5", ITUZ="8"),
+        zone_qso("F6REF", DXCC="227"),
+        zone_qso("DL1ABC", DXCC="230", CQZ="14"),
+        zone_qso("PY2ABC", DXCC="108", CQZ="11"),
+        zone_qso("KH2TJ", DXCC="291", CQZ="3"),
+    )
+    lotw = adif(zone_qso("DL1ABC", DXCC="230", CQZ="14", QSL_RCVD="Y"))
+    clublog = adif(
+        zone_qso("KC9ICH", "120045", MODE="PSK", DXCC="291", CQZ="4"),
+        zone_qso("F6REF", DXCC="227", CQZ="14"),
+        zone_qso("DL1ABC", DXCC="230", CQZ="15"),
+        zone_qso("PY2ABC", DXCC="108", CQZ="99"),
+        zone_qso("KH2TJ", DXCC="103", CQZ="27"),
+    )
+
+    result = AwardMasterService().build(qrz, lotw, clublog)
+    zones = {}
+    for block in result["content"].split("<EOR>")[:-1]:
+        call = block.split("<CALL:")[1].split(">")[1].split("\n")[0]
+        zones[call] = block.split("<CQZ:")[1].split(">")[1].split("\n")[0]
+
+    assert zones == {"KC9ICH": "4", "F6REF": "14", "DL1ABC": "14", "PY2ABC": "11", "KH2TJ": "3"}
+    assert "<ITUZ:1>8" in result["content"]
+    assert result["report"]["data_quality"]["cqz_corrected_by_clublog"] == 1
+    assert result["report"]["data_quality"]["cqz_filled_by_clublog"] == 1
+
+
+def test_snapshot_master_uses_loaded_clublog(tmp_path):
+    store = CloudSnapshotStore(root=tmp_path)
+    qso = {"CALL": "KC9ICH", "QSO_DATE": "2026-04-05", "TIME_ON": "12:00:00", "BAND": "10M", "MODE": "FT8"}
+    store.save("QRZ", [dict(qso, CQZ=5)])
+    store.save("LOTW", [dict(qso, QSL_RCVD="N")])
+    store.save("CLUBLOG", [dict(qso, CQZ=4)])
+
+    result = AwardMasterService().certified_export_from_snapshots(store)
+
+    assert "<CQZ:1>4" in result["content"]
+    assert result["report"]["snapshot_sources"]["CLUBLOG"]["records"] == 1
