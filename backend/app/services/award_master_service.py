@@ -1,5 +1,8 @@
 """Conservative QRZ + LoTW master ADIF builder for award applications.
 
+Club Log, when loaded, only supplies the CQ zone of QSOs that have none from
+LoTW. LoTW-only QSOs without a confirmation are left out of the master.
+
 The service is intentionally read-only with respect to remote logbooks. It
 builds an in-memory ADIF and refuses a certified export when the merge can
 reduce measurable award coverage or when a potential duplicate cannot be
@@ -14,7 +17,7 @@ import hashlib
 import io
 import re
 import unicodedata
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from ..adapters.cloud_logs import records_to_adif
 from ..adif.parser import ADIFParser
@@ -111,11 +114,16 @@ class AwardMasterService:
     MATCH_WINDOW_SECONDS = 120
     MAX_AUDIT_ITEMS = 500
 
-    def build(self, qrz_content: str, lotw_content: str) -> Dict[str, Any]:
+    def build(
+        self, qrz_content: str, lotw_content: str, clublog_content: Optional[str] = None
+    ) -> Dict[str, Any]:
         self._sanitization = defaultdict(int)
         self._source_sanitization_conflicts: List[Dict[str, Any]] = []
         qrz_records, qrz_errors = self._parse(qrz_content, "QRZ")
         lotw_records, lotw_errors = self._parse(lotw_content, "LoTW")
+        clublog_records, clublog_errors = (
+            self._parse(clublog_content, "Club Log") if clublog_content else ([], [])
+        )
         lotw_consensus = self._build_lotw_location_consensus(lotw_records)
         pairs, qrz_unmatched, lotw_unmatched, ambiguous = self._match(qrz_records, lotw_records)
 
@@ -153,11 +161,13 @@ class AwardMasterService:
         lotw_only_records, collapsed_lotw_near_duplicates = self._collapse_lotw_only_near_duplicates(
             merged, lotw_only_records, conflicts
         )
+        lotw_only_records, excluded = self._exclude_unconfirmed_lotw_only(merged, lotw_only_records)
         for record in lotw_only_records:
             merged.append(record)
             field_sources["LOTW"] += len(record)
 
         self._apply_lotw_location_consensus(merged, lotw_consensus, conflicts)
+        self._apply_clublog_cq_zone(merged, clublog_records, conflicts)
         for record in merged:
             self._finalize_record(record, conflicts)
         merged.sort(key=self._sort_key)
@@ -167,7 +177,12 @@ class AwardMasterService:
             "LOTW": self._metrics(lotw_records),
         }
         master_metrics = self._metrics(merged)
-        regressions = self._coverage_regressions(source_metrics, master_metrics)
+        # QSOs left out on purpose are not coverage the master has to keep.
+        excluded_keys = {self._exact_key(record) for record in excluded}
+        regressions = self._coverage_regressions({
+            "QRZ": source_metrics["QRZ"],
+            "LOTW": self._metrics(r for r in lotw_records if self._exact_key(r) not in excluded_keys),
+        }, master_metrics)
         blocking_regressions = [r for r in regressions if r.get("severity") == "critical"]
         coverage_warnings = [r for r in regressions if r.get("severity") != "critical"]
         identity_conflicts = [c for c in conflicts if c.get("severity") == "critical"]
@@ -202,6 +217,8 @@ class AwardMasterService:
                 "malformed_grid_is_reduced_only_to_longest_valid_prefix": True,
                 "same_call_grid4_history_may_normalize_precise_grid_zone": True,
                 "lotw_only_near_duplicate_requires_unique_reciprocal_match": True,
+                "unconfirmed_lotw_only_qsos_are_excluded": True,
+                "zone_priority": "lotw, lotw_consensus, clublog (CQZ), qrz",
             },
             "sources": {
                 "QRZ": {
@@ -214,6 +231,10 @@ class AwardMasterService:
                     "sha256": hashlib.sha256(lotw_content.encode("utf-8", errors="replace")).hexdigest(),
                     "parse_errors": lotw_errors[:20],
                 },
+                "CLUBLOG": {
+                    "records": len(clublog_records),
+                    "parse_errors": clublog_errors[:20],
+                },
             },
             "merge": {
                 "matched_pairs": len(pairs),
@@ -221,6 +242,7 @@ class AwardMasterService:
                 "near_time_pairs": sum(1 for p in pairs if p.kind == "NEAR_TIME"),
                 "qrz_only": len(qrz_unmatched),
                 "lotw_only": len(lotw_only_records),
+                "lotw_only_unconfirmed_excluded": len(excluded),
                 "lotw_near_duplicates_collapsed": collapsed_lotw_near_duplicates,
                 "ambiguous_groups": len(ambiguous),
                 "master_records": len(merged),
@@ -251,11 +273,14 @@ class AwardMasterService:
                 "conflicts": conflicts,
                 "ambiguous": ambiguous,
                 "regressions": regressions,
+                "excluded": [self._excluded_item(record) for record in excluded],
             },
         }
 
-    def certified_export(self, qrz_content: str, lotw_content: str) -> Dict[str, Any]:
-        result = self.build(qrz_content, lotw_content)
+    def certified_export(
+        self, qrz_content: str, lotw_content: str, clublog_content: Optional[str] = None
+    ) -> Dict[str, Any]:
+        result = self.build(qrz_content, lotw_content, clublog_content)
         if not result["report"]["safe_to_export"]:
             raise AwardMasterError(
                 "O Master ADIF exige revisão: há regressão crítica de cobertura, conflito crítico "
@@ -271,8 +296,10 @@ class AwardMasterService:
         store = snapshots or CloudSnapshotStore()
         qrz = store.load("QRZ")
         lotw = store.load("LOTW")
+        clublog = store.load("CLUBLOG")
         qrz_records = list(qrz.get("records") or [])
         lotw_records = list(lotw.get("records") or [])
+        clublog_records = list(clublog.get("records") or [])
         if not qrz_records:
             raise AwardMasterError("O snapshot do QRZ está vazio. Atualize QRZ em Fontes antes de gerar o Master.")
         if not lotw_records:
@@ -286,7 +313,11 @@ class AwardMasterService:
 
         qrz_content = records_to_adif(qrz_records, program_id="QSO-MANAGER-QRZ-SNAPSHOT")
         lotw_content = records_to_adif(lotw_records, program_id="QSO-MANAGER-LOTW-SNAPSHOT")
-        result = self.build(qrz_content, lotw_content)
+        clublog_content = (
+            records_to_adif(clublog_records, program_id="QSO-MANAGER-CLUBLOG-SNAPSHOT")
+            if clublog_records else None
+        )
+        result = self.build(qrz_content, lotw_content, clublog_content)
         result["report"]["source_mode"] = "snapshots"
         result["report"]["snapshot_sources"] = {
             "QRZ": {
@@ -301,6 +332,10 @@ class AwardMasterService:
                 "incremental": lotw_meta.get("incremental"),
                 "lotw_last_qso_rx": lotw_meta.get("lotw_last_qso_rx"),
                 "lotw_last_qsl": lotw_meta.get("lotw_last_qsl"),
+            },
+            "CLUBLOG": {
+                "records": len(clublog_records),
+                "downloaded_at": clublog.get("downloaded_at"),
             },
         }
         return result
@@ -326,11 +361,13 @@ class AwardMasterService:
             conflict_items = audit.get("conflicts", [])
             ambiguous_items = audit.get("ambiguous", [])
             regression_items = audit.get("regressions", [])
+            excluded_items = audit.get("excluded", [])
         else:
             report = payload
             conflict_items = report.get("conflicts", {}).get("items", [])
             ambiguous_items = report.get("ambiguous", [])
             regression_items = report.get("coverage", {}).get("regressions", [])
+            excluded_items = []
 
         output = io.StringIO()
         writer = csv.writer(output)
@@ -352,6 +389,12 @@ class AwardMasterService:
                 "coverage_regression", "", "", "", "", item.get("metric", ""),
                 item.get("qrz", ""), item.get("lotw", ""), item.get("master", ""),
                 item.get("severity", "critical"), item.get("reason", ""),
+            ])
+        for item in excluded_items:
+            writer.writerow([
+                "excluded", item.get("call", ""), item.get("date", ""), item.get("band", ""),
+                item.get("mode", ""), "TIME_ON", "", item.get("time", ""), "NOT_EXPORTED",
+                "info", item.get("reason", ""),
             ])
         return output.getvalue()
 
@@ -696,19 +739,6 @@ class AwardMasterService:
         if qv == lv:
             return qv, "consensus", f"QRZ e LoTW concordam em {field}."
 
-        q_grid = self._text(qrz.get("GRIDSQUARE")).upper()
-        l_grid = self._text(lotw.get("GRIDSQUARE")).upper()
-        same_grid = bool(q_grid and l_grid and q_grid[:4] == l_grid[:4])
-        same_dxcc = bool(
-            self._text(qrz.get("DXCC")) and
-            self._text(qrz.get("DXCC")) == self._text(lotw.get("DXCC"))
-        )
-        if same_grid and same_dxcc and not invalid and not inferred:
-            self._sanitization[f"unexplained_{field.lower()}_conflict_kept_qrz"] += 1
-            return qv, "qrz_review", (
-                f"QRZ e LoTW descrevem a mesma localização (DXCC/grid-base), mas divergem em {field}; "
-                "sem sinalizador nativo de correção do LoTW, o QRZ foi preservado e o caso ficou auditado."
-            )
         if self._lotw_confirmed(lotw):
             return lv, "lotw", f"Fontes divergem em {field}; LoTW confirmado prevalece e o conflito permanece auditado."
         return qv, "qrz", f"Fontes divergem em {field} sem confirmação LoTW; preservado QRZ."
@@ -848,7 +878,7 @@ class AwardMasterService:
                 record_sources = self._text(record.get("APP_QSOMGR_SOURCES")).upper()
 
                 # Values supplied by LoTW, agreed by QRZ+LoTW, explicitly
-                # corrected/inferred by LoTW, or held for review are final.
+                # corrected/inferred by LoTW, or taken from LoTW on conflict are final.
                 # Only a QRZ-derived zone may be normalized by historical/
                 # geographic LoTW evidence.
                 if source not in {"QRZ", ""}:
@@ -899,25 +929,21 @@ class AwardMasterService:
         if not lotw_only_records:
             return lotw_only_records, 0
 
-        candidate_indexes = [
-            i for i, record in enumerate(merged)
-            if self._text(record.get("APP_QSOMGR_SOURCES")).upper() == "QRZ,LOTW"
-        ]
+        candidate_indexes: Dict[Tuple[str, str, str, str], List[int]] = defaultdict(list)
+        for i, record in enumerate(merged):
+            if self._text(record.get("APP_QSOMGR_SOURCES")).upper() == "QRZ,LOTW":
+                candidate_indexes[self._group_key(record)].append(i)
         edges: Dict[int, List[Tuple[int, int]]] = defaultdict(list)
-        reverse: Dict[int, List[Tuple[int, int]]] = defaultdict(list)
 
         for li, lotw in enumerate(lotw_only_records):
-            for mi in candidate_indexes:
+            for mi in candidate_indexes.get(self._group_key(lotw), []):
                 target = merged[mi]
-                if self._group_key(lotw) != self._group_key(target):
-                    continue
                 delta = self._time_delta(lotw, target)
                 if delta is None or delta > self.MATCH_WINDOW_SECONDS:
                     continue
                 if not self._frequency_compatible(lotw, target):
                     continue
                 edges[li].append((mi, delta))
-                reverse[mi].append((li, delta))
 
         collapsed: set[int] = set()
         for li, options in edges.items():
@@ -984,18 +1010,7 @@ class AwardMasterService:
 
         Rows near an unmatched QRZ QSO are left alone: that is an ambiguous
         pairing, which blocks the certified export and needs review."""
-        qrz_only = defaultdict(list)
-        for record in merged:
-            if self._text(record.get("APP_QSOMGR_SOURCES")).upper() == "QRZ":
-                qrz_only[self._group_key(record)].append(record)
-
-        def near_qrz_only(record: Dict[str, Any]) -> bool:
-            for other in qrz_only.get(self._group_key(record), []):
-                delta = self._time_delta(record, other)
-                if delta is not None and delta <= self.MATCH_WINDOW_SECONDS:
-                    return True
-            return False
-
+        near_qrz_only = self._near_qrz_only_check(merged)
         groups: Dict[Tuple[str, str, str, str], List[int]] = defaultdict(list)
         for i, record in enumerate(records):
             groups[self._group_key(record)].append(i)
@@ -1057,6 +1072,95 @@ class AwardMasterService:
                     dropped.add(i)
                     self._sanitization["lotw_only_repeated_upload_collapsed"] += 1
         return [record for i, record in enumerate(records) if i not in dropped], len(dropped)
+
+    def _near_qrz_only_check(self, merged: Sequence[Dict[str, Any]]) -> Callable[[Dict[str, Any]], bool]:
+        """Returns a check for rows inside the match window of an unmatched QRZ QSO."""
+        qrz_only = defaultdict(list)
+        for record in merged:
+            if self._text(record.get("APP_QSOMGR_SOURCES")).upper() == "QRZ":
+                qrz_only[self._group_key(record)].append(record)
+
+        def near_qrz_only(record: Dict[str, Any]) -> bool:
+            for other in qrz_only.get(self._group_key(record), []):
+                delta = self._time_delta(record, other)
+                if delta is not None and delta <= self.MATCH_WINDOW_SECONDS:
+                    return True
+            return False
+
+        return near_qrz_only
+
+    def _exclude_unconfirmed_lotw_only(
+        self, merged: Sequence[Dict[str, Any]], records: List[Dict[str, Any]]
+    ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+        """Leaves out QSOs that exist only in LoTW and were never confirmed.
+
+        LoTW never deletes a QSO, so one removed from QRZ would come back here
+        and count as worked in award programs. Rows that may pair with an
+        unmatched QRZ QSO stay: they are ambiguous and need review."""
+        near_qrz_only = self._near_qrz_only_check(merged)
+        kept: List[Dict[str, Any]] = []
+        excluded: List[Dict[str, Any]] = []
+        for record in records:
+            if self._lotw_confirmed(record) or near_qrz_only(record):
+                kept.append(record)
+            else:
+                excluded.append(record)
+        return kept, excluded
+
+    def _excluded_item(self, record: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            "call": self._text(record.get("CALL")),
+            "date": self._text(record.get("QSO_DATE")),
+            "time": self._text(record.get("TIME_ON")),
+            "band": self._text(record.get("BAND")),
+            "mode": self._canonical_mode(record),
+            "reason": "QSO sem confirmação que só existe no LoTW; não foi incluído no Master.",
+        }
+
+    def _apply_clublog_cq_zone(
+        self,
+        records: Sequence[Dict[str, Any]],
+        clublog_records: Sequence[Dict[str, Any]],
+        conflicts: List[Dict[str, Any]],
+    ) -> None:
+        """Uses the Club Log CQ zone where LoTW gave none (Club Log has no ITU zone)."""
+        by_qso: Dict[Tuple[str, str, str], List[Dict[str, Any]]] = defaultdict(list)
+        for row in clublog_records:
+            zone = self._zone_value(row.get("CQZ"))
+            if zone.isdigit() and 1 <= int(zone) <= 40:
+                by_qso[self._group_key(row)[:3]].append(row)
+
+        for record in records:
+            source = self._text(record.get("APP_QSOMGR_CQZ_SOURCE")).upper()
+            if source not in {"", "NONE", "QRZ", "LOTW_INVALID"}:
+                continue
+            # Mode is ignored: Club Log may store another name for the same mode.
+            options = []
+            for row in by_qso.get(self._group_key(record)[:3], []):
+                delta = self._time_delta(record, row)
+                if delta is not None and delta <= self.MATCH_WINDOW_SECONDS:
+                    options.append((delta, row))
+            if not options:
+                continue
+            match = min(options, key=lambda item: item[0])[1]
+            dxcc, club_dxcc = self._text(record.get("DXCC")), self._text(match.get("DXCC"))
+            if dxcc and club_dxcc and self._zone_value(dxcc) != self._zone_value(club_dxcc):
+                continue
+            zone = self._zone_value(match.get("CQZ"))
+            current = self._zone_value(record.get("CQZ"))
+            if zone == current or zone == self._zone_value(record.get("APP_LOTW_CQZ_INVALID")):
+                continue
+            if current:
+                conflicts.append(self._record_conflict(
+                    record, "CQZ", current, zone,
+                    "LoTW sem CQZ para este QSO; usada a zona do Club Log no lugar da do QRZ.",
+                    winner="clublog",
+                ))
+                self._sanitization["cqz_corrected_by_clublog"] += 1
+            else:
+                self._sanitization["cqz_filled_by_clublog"] += 1
+            record["CQZ"] = zone
+            record["APP_QSOMGR_CQZ_SOURCE"] = "CLUBLOG"
 
     @staticmethod
     def _lotw_confirmed(record: Dict[str, Any]) -> bool:
@@ -1208,7 +1312,8 @@ class AwardMasterService:
                 self._sanitization[f"{date_field.lower()}_without_status_removed"] += 1
 
     def _record_conflict(
-        self, record: Dict[str, Any], field: str, value: Any, resolution: Any, reason: str
+        self, record: Dict[str, Any], field: str, value: Any, resolution: Any, reason: str,
+        winner: str = "sanitizer",
     ) -> Dict[str, Any]:
         return {
             "call": self._text(record.get("CALL")),
@@ -1219,7 +1324,7 @@ class AwardMasterService:
             "qrz": self._text(value) if "QRZ" in self._text(record.get("APP_QSOMGR_SOURCES")) else "",
             "lotw": "" if "QRZ" in self._text(record.get("APP_QSOMGR_SOURCES")) else self._text(value),
             "resolution": self._text(resolution),
-            "winner": "sanitizer",
+            "winner": winner,
             "severity": "warning",
             "reason": reason,
         }

@@ -5,9 +5,14 @@
 [![Integrations](https://github.com/brunobdantas/qso-manager/actions/workflows/release3-integrations.yml/badge.svg)](https://github.com/brunobdantas/qso-manager/actions/workflows/release3-integrations.yml)
 [![Windows](https://github.com/brunobdantas/qso-manager/actions/workflows/release4-windows-installer.yml/badge.svg)](https://github.com/brunobdantas/qso-manager/actions/workflows/release4-windows-installer.yml)
 
-**PU2BRU QSO Manager v2.0.2** é um gerenciador local-first para radioamadorismo que consolida, compara e reconcilia QSOs entre múltiplos logbooks, com foco em integridade de dados e escritas remotas auditáveis.
+**PU2BRU QSO Manager v2.0.3** é um gerenciador local-first para radioamadorismo que consolida, compara e reconcilia QSOs entre múltiplos logbooks, com foco em integridade de dados e escritas remotas auditáveis.
 
-> **Status:** Windows 11 é o alvo de produção da v2.0.2. O aplicativo Android é um companion em preview e não executa as rotinas remotas de CRUD.
+> **Status:** Windows 11 é o alvo de produção da v2.0.3. O aplicativo Android é um companion em preview e não executa as rotinas remotas de CRUD.
+
+## Correção v2.0.3 — Master sem QSOs fantasmas
+
+- QSOs sem confirmação que só existem no LoTW ficam fora do Master e são listados na auditoria.
+- Zonas CQ e ITU vêm do LoTW; sem ele, a zona CQ vem do Club Log e só depois do QRZ.
 
 ## Correção v2.0.2 — download do WRL
 
@@ -83,7 +88,7 @@ Abra **Integridade** no menu. Atualize as fontes em **Fontes**, analise os cart�
 - mantém **LoTW completo e incremental**: QSOs aceitos + confirmações, usando cursores oficiais para baixar apenas deltas após a primeira carga;
 - sincroniza confirmações recebidas no eQSL para o QRZ com política conservadora;
 - oferece comparação avançada de arquivos ADIF;
-- gera um **Master ADIF para awards** combinando QRZ + LoTW com política conservadora, auditoria e bloqueio automático contra regressão de cobertura;
+- gera um **Master ADIF para awards** combinando QRZ + LoTW (e a zona CQ do Club Log) com política conservadora, auditoria e bloqueio automático contra regressão de cobertura;
 - preserva backups e histórico de atividade;
 - armazena credenciais localmente de forma criptografada.
 
@@ -149,9 +154,9 @@ Casos ambíguos, colisões, ausência de data ou pareamentos fora da janela auto
 
 ## Master ADIF para awards
 
-Na área **Ferramentas → Master para awards**, o desktop usa por padrão os snapshots de QRZ e LoTW já carregados em **Fontes**, sem exigir novo upload. O modo de arquivos externos continua disponível como opção avançada e nada é escrito em plataformas remotas.
+Na área **Ferramentas → Master para awards**, o desktop usa por padrão os snapshots de QRZ, LoTW e Club Log já carregados em **Fontes**, sem exigir novo upload. O Club Log é opcional e fornece só a zona CQ dos QSOs sem zona no LoTW. O modo de arquivos externos continua disponível como opção avançada e nada é escrito em plataformas remotas.
 
-A rotina usa pareamento conservador: primeiro por identidade e horário exatos; apenas pares 1:1 dentro de uma janela curta podem ser aproximados. Casos ambíguos permanecem separados e bloqueiam a exportação segura. O QRZ é usado para enriquecer metadados como IOTA e grids; o LoTW prevalece nos campos geográficos de award. Antes de liberar o download, o sistema compara métricas protegidas — DXCC, grids, IOTA e cobertura de estados por FT8/FT4. Regressões críticas bloqueiam o Master. Divergências de grid que não podem ser preservadas simultaneamente sem duplicar um QSO são mantidas como alertas auditados, com preferência conservadora pela localização do LoTW.
+A rotina usa pareamento conservador: primeiro por identidade e horário exatos; apenas pares 1:1 dentro de uma janela curta podem ser aproximados. Casos ambíguos permanecem separados e bloqueiam a exportação segura. O QRZ é usado para enriquecer metadados como IOTA e grids; o LoTW prevalece nos campos geográficos de award, inclusive nas zonas. QSOs sem confirmação que só existem no LoTW ficam fora do Master e aparecem na auditoria. Antes de liberar o download, o sistema compara métricas protegidas — DXCC, grids, IOTA e cobertura de estados por FT8/FT4. Regressões críticas bloqueiam o Master. Divergências de grid que não podem ser preservadas simultaneamente sem duplicar um QSO são mantidas como alertas auditados, com preferência conservadora pela localização do LoTW.
 
 O relatório de auditoria registra conflitos, pareamentos ambíguos, hashes SHA-256 das fontes e do Master gerado. A indicação **SAFE** é uma validação interna do QSO Manager sobre integridade da fusão; não substitui a validação das entidades emissoras de awards.
 
