@@ -5,6 +5,7 @@ by the new mobile experience.  HRD local is intentionally excluded here.
 """
 from __future__ import annotations
 
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import threading
 from typing import Any, Dict, List, Optional
@@ -15,11 +16,15 @@ from ..adapters.online_providers import EQSLInboxAdapter, HRDLogCloudAdapter, Lo
 from ..adif.parser import ADIFParser
 from ..core.version import __version__
 from .advanced_analysis_service import AdvancedAnalysisService
+from .award_master_session import AwardMasterSession
 from .cloud_hub_fast_service import CloudHubService
 from .cloud_snapshot_store import CloudSnapshotStore
 from .credential_store import CredentialStore
 from .fast_adif_comparison_service import FastADIFComparisonService
+from .integrity_service import IntegrityStore
+from .qso_manager_activity import QSOManagerActivityStore
 from .qso_manager_workspace import QSOManagerWorkspace
+from .review_queue import ReviewDecisions, cause_of, changes_of, groups_of, queue_key, signature_of
 
 
 
@@ -445,53 +450,10 @@ class OnlineService:
         offset: int = 0,
         kind: str = "",
         q: str = "",
+        cause: str = "",
     ) -> Dict[str, Any]:
-        rows, _ = self._workspace()._cached()
-        active_logs = set(self._workspace().active_providers())
-        configured_logs = {
-            p for p in self.LOG_PROVIDERS
-            if p in active_logs and self.snapshots.summary(p).get("downloaded_at") is not None
-        }
-        issues = []
-        informational = 0
-        counts = {"missing": 0, "differences": 0, "duplicates": 0}
-        for row in rows:
-            missing = [p for p in row.get("missing_in", []) if p in configured_logs]
-            types = []
-            messages = []
-            if missing:
-                types.append("MISSING")
-                messages.append("Ausente em " + ", ".join(missing))
-                counts["missing"] += 1
-            if row.get("difference_count"):
-                if row.get("difference_severity") == "INFO" and not missing and not row.get("duplicate"):
-                    informational += 1
-                else:
-                    types.append("DIFFERENCE")
-                    messages.append("Campos divergentes: " + ", ".join(row.get("difference_fields") or []))
-                    counts["differences"] += 1
-            if row.get("duplicate"):
-                types.append("DUPLICATE")
-                messages.append("Duplicidade provável")
-                counts["duplicates"] += 1
-            if not types:
-                continue
-            severity = "HIGH" if row.get("difference_severity") == "HIGH" else "REVIEW"
-            issues.append({
-                "type": types[0],
-                "types": types,
-                "severity": severity,
-                "logical_id": row["logical_id"],
-                "call": row["call"],
-                "date": row["date"],
-                "time": row["time"],
-                "band": row["band"],
-                "mode": row["mode"],
-                "message": " · ".join(messages),
-                "sources": row.get("providers", []),
-                "missing_in": missing,
-                "difference_fields": row.get("difference_fields") or [],
-            })
+        found = self._review_items()
+        issues = [entry["item"] for entry in found["open"]]
         limit = max(1, min(int(limit), 1000))
         offset = max(0, int(offset))
         kind, q = kind.strip().upper(), q.strip().upper()
@@ -499,21 +461,190 @@ class OnlineService:
         selected = [
             item for item in issues
             if (not kind or kind in item["types"])
+            and (not cause or item["cause"] == cause)
             and (not q or q in str(item["call"] or "").upper())
         ]
-        qsl_detected = sum(1 for row in rows if row.get("confirmed"))
         return {
             "total": len(issues),
-            "counts": {
-                **counts,
-                "informational": informational,
-                "qsl": qsl_detected,
-            },
+            "counts": found["counts"],
+            "groups": groups_of(issues),
             "filtered_total": len(selected),
             "offset": offset,
             "items": selected[offset:offset + limit],
             "truncated": len(selected) > offset + limit,
             "definition": "Um item por QSO; QSL e diferenças somente informativas não entram nas pendências.",
+        }
+
+    def _review_decisions(self) -> ReviewDecisions:
+        return ReviewDecisions(IntegrityStore(root=self.snapshots.root.parent))
+
+    def _review_entry(self, workspace: Any, row: Dict[str, Any], configured_logs: set) -> Optional[Dict[str, Any]]:
+        """The queue item of one QSO, or None when nothing needs review."""
+        missing = [p for p in row.get("missing_in", []) if p in configured_logs]
+        types = []
+        messages = []
+        if missing:
+            types.append("MISSING")
+            messages.append("Ausente em " + ", ".join(missing))
+        if row.get("difference_count") and (
+            row.get("difference_severity") != "INFO" or missing or row.get("duplicate")
+        ):
+            types.append("DIFFERENCE")
+            messages.append("Campos divergentes: " + ", ".join(row.get("difference_fields") or []))
+        if row.get("duplicate"):
+            types.append("DUPLICATE")
+            messages.append("Duplicidade provável")
+        if not types:
+            return None
+        changes = changes_of(workspace, row)
+        item = {
+            "type": types[0],
+            "types": types,
+            "severity": "HIGH" if row.get("difference_severity") == "HIGH" else "REVIEW",
+            "logical_id": row["logical_id"],
+            "call": row["call"],
+            "date": row["date"],
+            "time": row["time"],
+            "band": row["band"],
+            "mode": row["mode"],
+            "message": " · ".join(messages),
+            "sources": row.get("providers", []),
+            "missing_in": missing,
+            "difference_fields": row.get("difference_fields") or [],
+            "changes": changes,
+        }
+        item["cause"] = cause_of(item, changes)
+        return {"item": item, "row": row, "signature": signature_of(row, missing, changes)}
+
+    def _configured_logs(self, workspace: Any) -> set:
+        active_logs = set(workspace.active_providers())
+        return {
+            p for p in self.LOG_PROVIDERS
+            if p in active_logs and self.snapshots.summary(p).get("downloaded_at") is not None
+        }
+
+    def _review_items(self) -> Dict[str, Any]:
+        """Every QSO that needs review, split by the user's local decisions."""
+        workspace = self._workspace()
+        rows, _ = workspace._cached()
+        configured_logs = self._configured_logs(workspace)
+        decisions = self._review_decisions()
+        found: Dict[str, List[Dict[str, Any]]] = {"open": [], "kept": []}
+        informational = 0
+        for row in rows:
+            entry = self._review_entry(workspace, row, configured_logs)
+            if entry is None:
+                informational += int(bool(row.get("difference_count")))
+                continue
+            found["kept" if decisions.is_kept(row, entry["signature"]) else "open"].append(entry)
+        kinds = Counter(kind for entry in found["open"] for kind in entry["item"]["types"])
+        return {
+            **found,
+            "counts": {
+                "missing": kinds["MISSING"],
+                "differences": kinds["DIFFERENCE"],
+                "duplicates": kinds["DUPLICATE"],
+                "informational": informational,
+                "kept": len(found["kept"]),
+                "qsl": sum(1 for row in rows if row.get("confirmed")),
+            },
+        }
+
+    def keep_issues(
+        self, cause: str = "", logical_ids: Optional[List[str]] = None, expected: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """Take a group, or some QSOs, out of the queue. Local and undoable."""
+        if not cause and not logical_ids:
+            raise ValueError("Escolha um motivo ou ao menos um QSO")
+        wanted = set(logical_ids or [])
+        selected = [
+            entry for entry in self._review_items()["open"]
+            if (not cause or entry["item"]["cause"] == cause)
+            and (not wanted or entry["item"]["logical_id"] in wanted)
+        ]
+        if not selected:
+            raise ValueError("Nenhum QSO da fila corresponde à escolha; recalcule a Conciliação")
+        if expected is not None and expected != len(selected):
+            raise ValueError(
+                f"A fila mudou: agora são {len(selected)} QSO(s), e não {expected}. Confira antes de decidir."
+            )
+        causes = {entry["item"]["cause"] for entry in selected}
+        cause = causes.pop() if len(causes) == 1 else "mixed"
+        for entry in selected:
+            entry["key"] = queue_key(entry["row"])
+        batch = self._review_decisions().keep(selected, cause, "Mantido como está e retirado da fila")
+        QSOManagerActivityStore(root=self.snapshots.root.parent).append(
+            "DECISION", f"{len(selected)} QSO(s) mantidos como estão e retirados da Conciliação",
+            {"batch": batch, "cause": cause},
+        )
+        return {"batch": batch, "cause": cause, "kept": len(selected)}
+
+    def undo_kept_issues(self, batch: str) -> Dict[str, Any]:
+        restored = self._review_decisions().undo(batch)
+        if not restored:
+            raise ValueError("Essa decisão já foi desfeita ou não existe")
+        QSOManagerActivityStore(root=self.snapshots.root.parent).append(
+            "DECISION", f"{restored} QSO(s) voltaram para a Conciliação", {"batch": batch},
+        )
+        return {"batch": batch, "restored": restored}
+
+    def qso_detail(self, logical_id: str) -> Dict[str, Any]:
+        """One QSO with its confirmations, what needs review and its Master status."""
+        workspace = self._workspace()
+        detail = workspace.get(logical_id)
+        row = workspace._raw(logical_id)
+        entry = self._review_entry(workspace, row, self._configured_logs(workspace))
+        kept = bool(entry and self._review_decisions().is_kept(row, entry["signature"]))
+        return {
+            **detail,
+            "confirmations": self._confirmations(row),
+            "review": {**entry["item"], "kept": kept} if entry else None,
+            "master": self._master_status(workspace, row),
+        }
+
+    @staticmethod
+    def _confirmations(row: Dict[str, Any]) -> List[Dict[str, Any]]:
+        qrz = ((row.get("source_records") or {}).get("QRZ") or {}).get("record")
+        if qrz is None:
+            return []
+
+        def yes(field: str) -> bool:
+            return str(qrz.get(field) or "").strip().upper() in ("Y", "V")
+
+        return [
+            {"service": "LoTW", "confirmed": yes("LOTW_QSL_RCVD"), "date": qrz.get("LOTW_QSLRDATE")},
+            {"service": "eQSL", "confirmed": yes("EQSL_QSL_RCVD"), "date": qrz.get("EQSL_QSLRDATE")},
+            {"service": "QRZ", "confirmed": str(qrz.get("APP_QRZLOG_STATUS") or "").strip().upper() == "C",
+             "date": qrz.get("APP_QRZLOG_QSLDATE")},
+            {"service": "Cartão", "confirmed": yes("QSL_RCVD"), "date": qrz.get("QSLRDATE")},
+        ]
+
+    def _master_status(self, workspace: Any, row: Dict[str, Any]) -> Dict[str, Any]:
+        # Every QRZ QSO goes into the Master; a build is only needed to know
+        # which values it changes, so it is used when it already exists.
+        if "QRZ" not in row["refs"]:
+            return {"included": False, "adjustments": None}
+        audit = AwardMasterSession(self.snapshots).cached_audit()
+        if audit is None:
+            return {"included": True, "adjustments": None}
+
+        def same(other: Dict[str, Any]) -> bool:
+            return (
+                str(other.get("call") or "").upper() == row["call"]
+                and str(other.get("date") or "").replace("-", "") == str(row["date"] or "").replace("-", "")
+                and str(other.get("band") or "").upper() == row["band"]
+            )
+
+        # The audit has no time: with two QSOs of the same call, day and band
+        # it cannot say which one was adjusted.
+        if sum(1 for other in workspace._cached()[0] if same(other)) > 1:
+            return {"included": True, "adjustments": None}
+        return {
+            "included": True,
+            "adjustments": [
+                {k: item.get(k) for k in ("field", "qrz", "lotw", "resolution", "reason")}
+                for item in audit["conflicts"] if same(item)
+            ],
         }
 
     def dashboard(self) -> Dict[str, Any]:

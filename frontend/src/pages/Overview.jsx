@@ -4,13 +4,9 @@ import { DailyRoutine } from '../components/DailyRoutine.jsx'
 import { SyncProgress } from '../components/SyncProgress.jsx'
 import { SkeletonRows } from '../components/Skeleton.tsx'
 import { Button, Empty } from '../components/ui.jsx'
+import { causeTitle } from '../lib/causes.ts'
+import { openRoute } from '../lib/route.ts'
 import { dt, fmt, sourceCountLabel } from '../lib/format.ts'
-
-const ISSUE_LABELS = {
-  MISSING: ['Faltante', 'accent'],
-  DIFFERENCE: ['Divergência', 'warn'],
-  DUPLICATE: ['Duplicado', 'bad'],
-}
 
 export function headline(total, checking) {
   if (checking) return 'Conferindo o seu log…'
@@ -56,7 +52,7 @@ export function Overview({ boot, navigate, syncAll, busy, syncJob, indexing }) {
   // Before the first analysis ends, zero would read as "nothing to do".
   const count = (value) => (indexing ? '…' : fmt(value))
   const breakdown = issueBreakdown(counts)
-  const top = (issues.items || []).slice(0, 5)
+  const groups = issues.groups || []
 
   return (
     <div className="u-dash">
@@ -128,26 +124,24 @@ export function Overview({ boot, navigate, syncAll, busy, syncJob, indexing }) {
               </button>
             )}
           </header>
-          {top.length ? (
+          {groups.length ? (
             <ol className="u-dash-cases">
-              {top.map((item) => {
-                const [label, tone] = ISSUE_LABELS[item.type] || [
-                  item.type,
-                  'accent',
-                ]
-                return (
-                  <li key={item.logical_id}>
-                    <button onClick={() => navigate('inbox')}>
-                      <span className={'u-chip ' + tone}>{label}</span>
-                      <b className="u-mono">{item.call}</b>
-                      <span className="u-dash-case-text">
-                        {item.band} {item.mode} · {item.message}
-                      </span>
-                      <ArrowRight size={16} aria-hidden="true" />
-                    </button>
-                  </li>
-                )
-              })}
+              {groups.map((g) => (
+                <li key={g.cause}>
+                  <button
+                    onClick={() =>
+                      openRoute('inbox/' + encodeURIComponent(g.cause))
+                    }
+                  >
+                    <b className="u-mono u-dash-count">{fmt(g.total)}</b>
+                    <span className="u-dash-cause">
+                      {causeTitle(g.cause)}
+                      <small>{g.calls.join(', ')}</small>
+                    </span>
+                    <ArrowRight size={16} aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
             </ol>
           ) : indexing ? (
             <SkeletonRows rows={4} />

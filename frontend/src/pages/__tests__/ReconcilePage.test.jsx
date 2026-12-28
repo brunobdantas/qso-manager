@@ -1,13 +1,9 @@
 import React from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import {
-  ReconcilePage,
-  comparisonRows,
-  displayValue,
-  queueQuery,
-} from '../ReconcilePage.jsx'
+import { comparisonRows, displayValue } from '../../lib/compare.js'
+import { ReconcilePage, queueQuery } from '../ReconcilePage.jsx'
 
 const ISSUES = {
   total: 3,
@@ -160,6 +156,10 @@ describe('comparisonRows', () => {
 })
 
 describe('ReconcilePage', () => {
+  beforeEach(() => {
+    window.location.hash = '#/inbox/qsos'
+  })
+
   it('lists the queue and compares the selected QSO side by side', async () => {
     stubFetch()
     renderPage()

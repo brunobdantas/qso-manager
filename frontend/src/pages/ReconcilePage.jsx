@@ -3,6 +3,11 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Badge, Button, Empty, Notice, PageHead } from '../components/ui.jsx'
 import { api } from '../lib/api.ts'
 import { fmt, providerName } from '../lib/format.ts'
+import { causeTitle, fieldLabel } from '../lib/causes.ts'
+import { comparisonRows, displayValue } from '../lib/compare.js'
+import { routeParams } from '../lib/route.ts'
+import { QsoDrawer } from '../components/QsoDrawer.jsx'
+import { ReviewGroups, useKeepIssues } from '../components/ReviewGroups.jsx'
 import { IntegrityPage } from './IntegrityPage.jsx'
 import { SkeletonRows } from '../components/Skeleton.tsx'
 
@@ -26,66 +31,8 @@ export const KIND_LABEL = {
 
 const KIND_TONE = { MISSING: 'accent', DIFFERENCE: 'warn', DUPLICATE: 'bad' }
 
-const BASE_FIELDS = [
-  ['CALL', 'Indicativo'],
-  ['QSO_DATE', 'Data'],
-  ['TIME_ON', 'Hora UTC'],
-  ['BAND', 'Banda'],
-  ['MODE', 'Modo'],
-  ['FREQ', 'Frequência'],
-  ['GRIDSQUARE', 'Grid'],
-  ['RST_SENT', 'RST enviado'],
-  ['RST_RCVD', 'RST recebido'],
-]
-
-// ADIF dates and times are compact (20261212, 205130); show them readable.
-export function displayValue(key, value) {
-  const v = String(value ?? '')
-  if (key === 'QSO_DATE' && /^\d{8}$/.test(v))
-    return `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6)}`
-  if (key === 'TIME_ON' && /^\d{4}(\d{2})?$/.test(v))
-    return v.match(/\d{2}/g).join(':')
-  return v || '—'
-}
-
 export function kindsOf(item) {
   return item.types || [item.type]
-}
-
-// Rows for the side-by-side comparison: the identity fields plus every field
-// the reconciler flagged, one column per provider (missing ones included).
-export function comparisonRows(detail, item) {
-  const records = detail?.source_records || {}
-  const providers = [
-    ...Object.keys(records).sort((a, b) =>
-      a === 'QRZ' ? -1 : b === 'QRZ' ? 1 : a.localeCompare(b),
-    ),
-    ...(item?.missing_in || []).filter((p) => !(p in records)),
-  ]
-  const flagged = detail?.difference_fields || item?.difference_fields || []
-  const fields = [
-    ...BASE_FIELDS,
-    ...flagged
-      .filter((f) => !BASE_FIELDS.some(([k]) => k === f))
-      .map((f) => [f, f]),
-  ]
-  const rows = fields
-    .map(([key, label]) => {
-      const values = providers.map((p) =>
-        p in records ? (records[p]?.record?.[key] ?? '') : null,
-      )
-      if (values.every((v) => !v)) return null
-      return {
-        key,
-        label,
-        values,
-        // Highlight only what the reconciler counts as a difference: a few
-        // seconds in TIME_ON or "15m" against "15M" is the same QSO.
-        differs: flagged.includes(key),
-      }
-    })
-    .filter(Boolean)
-  return { providers, rows }
 }
 
 function explain(item) {
@@ -97,7 +44,7 @@ function explain(item) {
   }
   if (item.difference_fields?.length) {
     parts.push(
-      `As fontes discordam em ${item.difference_fields.join(', ')}. Os campos destacados mostram o valor de cada uma.`,
+      `As fontes discordam em ${item.difference_fields.map(fieldLabel).join(', ')}. Os campos destacados mostram o valor de cada uma.`,
     )
   }
   if (kindsOf(item).includes('DUPLICATE')) {
@@ -108,7 +55,8 @@ function explain(item) {
   return parts.join(' ')
 }
 
-function QueueDetail({ item, onOpenIntegrity }) {
+function QueueDetail({ item, onOpenIntegrity, onOpenQso, onRefresh }) {
+  const actions = useKeepIssues(onRefresh)
   const detail = useQuery({
     queryKey: ['qso', item.logical_id],
     queryFn: () =>
@@ -171,7 +119,20 @@ function QueueDetail({ item, onOpenIntegrity }) {
         </div>
       )}
       <footer>
-        <Button onClick={onOpenIntegrity}>Resolver com prévia</Button>
+        <Button
+          disabled={actions.busy}
+          onClick={() => actions.keep({ logical_ids: [item.logical_id] }, 1)}
+        >
+          {item.changes?.length
+            ? 'Manter o QRZ e tirar da fila'
+            : 'Deixar como está e tirar da fila'}
+        </Button>
+        <Button kind="secondary" onClick={onOpenQso}>
+          Abrir o QSO
+        </Button>
+        <Button kind="secondary" onClick={onOpenIntegrity}>
+          Resolver com prévia
+        </Button>
         <span className="u-muted">
           Correções e exclusões passam por prévia, confirmação e verificação na
           aba Integridade.
@@ -183,13 +144,14 @@ function QueueDetail({ item, onOpenIntegrity }) {
 
 const PAGE_SIZE = 100
 
-export function queueQuery(kind, search, offset) {
+export function queueQuery(kind, search, offset, cause = '') {
   const p = new URLSearchParams({
     limit: String(PAGE_SIZE),
     offset: String(offset),
   })
   if (kind !== 'ALL') p.set('kind', kind)
   if (search) p.set('q', search)
+  if (cause) p.set('cause', cause)
   return p.toString()
 }
 
@@ -202,7 +164,8 @@ function useDebounced(value, delay = 200) {
   return debounced
 }
 
-function Queue({ issues, onRefresh, onOpenIntegrity }) {
+function Queue({ issues, cause, onClearCause, onRefresh, onOpenIntegrity }) {
+  const [open, setOpen] = useState(null)
   const [kind, setKind] = useState('ALL')
   const [search, setSearch] = useState('')
   const [selectedId, setSelectedId] = useState(null)
@@ -211,9 +174,9 @@ function Queue({ issues, onRefresh, onOpenIntegrity }) {
   // The server filters the whole log, so a rare kind is never hidden behind
   // the most recent cases.
   const queue = useInfiniteQuery({
-    queryKey: ['issues', kind, term],
+    queryKey: ['issues', kind, term, cause],
     queryFn: ({ pageParam }) =>
-      api('/api/product/issues?' + queueQuery(kind, term, pageParam)),
+      api('/api/product/issues?' + queueQuery(kind, term, pageParam, cause)),
     initialPageParam: 0,
     getNextPageParam: (last) => {
       const next = (last?.offset || 0) + (last?.items?.length || 0)
@@ -281,6 +244,14 @@ function Queue({ issues, onRefresh, onOpenIntegrity }) {
           Recalcular
         </Button>
       </div>
+      {cause && (
+        <p className="u-rec-cause">
+          Só o motivo <b>{causeTitle(cause)}</b>.{' '}
+          <button className="u-link" onClick={onClearCause}>
+            Ver todos
+          </button>
+        </p>
+      )}
       {counts.informational > 0 && (
         <Notice>
           {fmt(counts.informational)} diferença(s) somente informativa(s) de
@@ -343,15 +314,33 @@ function Queue({ issues, onRefresh, onOpenIntegrity }) {
               key={selected.logical_id}
               item={selected}
               onOpenIntegrity={onOpenIntegrity}
+              onOpenQso={() => setOpen(selected.logical_id)}
+              onRefresh={onRefresh}
             />
           )}
         </div>
+      )}
+      {open && (
+        <QsoDrawer
+          logicalId={open}
+          onClose={() => setOpen(null)}
+          onChanged={onRefresh}
+        />
       )}
     </>
   )
 }
 
 export function ReconcilePage({ tab, issues, onRefresh, navigate }) {
+  // #/inbox/qsos opens the list; #/inbox/<cause> opens that group.
+  const [param] = useState(() => decodeURIComponent(routeParams()[0] || ''))
+  const [mode, setMode] = useState(param === 'qsos' ? 'qsos' : 'groups')
+  const [cause, setCause] = useState('')
+  function show(next, only = '') {
+    setMode(next)
+    setCause(only)
+    navigate('inbox')
+  }
   return (
     <>
       <PageHead
@@ -360,14 +349,20 @@ export function ReconcilePage({ tab, issues, onRefresh, navigate }) {
         subtitle="Faltantes, divergências e duplicados em um só lugar. Nada é gravado sem prévia."
       />
       <div className="u-tabs" role="tablist" aria-label="Conciliação">
-        <button
-          role="tab"
-          aria-selected={tab === 'queue'}
-          className={tab === 'queue' ? 'active' : ''}
-          onClick={() => navigate('inbox')}
-        >
-          Fila <b>{fmt(issues?.total || 0)}</b>
-        </button>
+        {[
+          ['groups', 'Por motivo', issues?.groups?.length],
+          ['qsos', 'QSO por QSO', issues?.total],
+        ].map(([id, label, n]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === 'queue' && mode === id}
+            className={tab === 'queue' && mode === id ? 'active' : ''}
+            onClick={() => show(id)}
+          >
+            {label} <b>{fmt(n)}</b>
+          </button>
+        ))}
         <button
           role="tab"
           aria-selected={tab === 'integrity'}
@@ -379,9 +374,18 @@ export function ReconcilePage({ tab, issues, onRefresh, navigate }) {
       </div>
       {tab === 'integrity' ? (
         <IntegrityPage embedded reviewQsos={issues?.total} />
+      ) : mode === 'groups' ? (
+        <ReviewGroups
+          issues={issues}
+          initial={param}
+          onRefresh={onRefresh}
+          onOneByOne={(only) => show('qsos', only)}
+        />
       ) : (
         <Queue
           issues={issues}
+          cause={cause}
+          onClearCause={() => setCause('')}
           onRefresh={onRefresh}
           onOpenIntegrity={() => navigate('integrity')}
         />

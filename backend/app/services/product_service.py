@@ -287,8 +287,17 @@ class ProductService(OnlineService):
                 logging.getLogger(__name__).info(
                     "bootstrap: disk-cache hit in %.2fs", time.monotonic() - started
                 )
+                revision = cached.pop("decisions_revision", None)
+                current = self._review_decisions().store.revision()
+                if revision != current:
+                    # The snapshots are the same; only the user's decisions changed.
+                    issues = self.issues(limit=50)
+                    cached["issues"] = issues
+                    cached["dashboard"]["issues"] = {**issues, "items": issues["items"][:20]}
+                    cache.save({**cached, "decisions_revision": current}, cache.signature())
                 return {"version": self.VERSION, "status": status, **cached}
 
+            decisions_revision = self._review_decisions().store.revision()
             signature = cache.signature()
             workspace = self._workspace().options()
             after_workspace = time.monotonic()
@@ -314,7 +323,7 @@ class ProductService(OnlineService):
                 "qsl": qsl,
                 "issues": issues,
             }
-            cache.save(payload, signature)
+            cache.save({**payload, "decisions_revision": decisions_revision}, signature)
             logging.getLogger(__name__).info(
                 "bootstrap: workspace %.2fs, lazy-qsl %.2fs, issues %.2fs, total %.2fs",
                 after_workspace-started, after_qsl-after_workspace,

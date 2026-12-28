@@ -169,7 +169,15 @@ class IntegrityStore:
 
     def history(self, limit: int = 100) -> list[dict]:
         with _LOCK, self._connect() as db:
-            rows = db.execute("SELECT * FROM decisions ORDER BY id DESC LIMIT ?", (min(max(1, limit), 1000),)).fetchall()
+            # A group decision writes one row per QSO; show it once, with its size.
+            rows = db.execute(
+                """SELECT *, MAX(id) AS id, COUNT(*) AS qsos FROM decisions
+                   GROUP BY CASE WHEN json_valid(evidence) THEN COALESCE(
+                       'k' || json_extract(evidence, '$.batch'),
+                       'u' || json_extract(evidence, '$.undo'), id) ELSE id END
+                   ORDER BY MAX(id) DESC LIMIT ?""",
+                (min(max(1, limit), 1000),),
+            ).fetchall()
         return [dict(row) for row in rows]
 
     def errors_revision(self) -> str:
@@ -458,8 +466,9 @@ class IntegrityService:
                 cases.append(case)
 
         by_kind = defaultdict(int)
+        kept = self._kept_in_queue(rows)
         for case in cases:
-            choice = decisions.get((case["case_key"], case["provider"]))
+            choice = decisions.get((case["case_key"], case["provider"])) or kept.get(case["logical_id"])
             if choice:
                 case["decision"] = choice["decision"]
                 case["decision_reason"] = choice["reason"]
@@ -510,6 +519,26 @@ class IntegrityService:
                    "providers": counters,
                    "note": "Ausências/excedentes baseados em snapshots completos, não em contagens líquidas. Candidatos ambíguos exigem revisão."}
         return {"signature": self.signature(), "summary": summary, "cases": cases}
+
+    def _kept_in_queue(self, rows: list[dict]) -> Dict[str, dict]:
+        """QSOs the user took out of the review queue, so both screens agree."""
+        # Imported here because the queue is built on this module.
+        from .review_queue import ReviewDecisions, changes_of, signature_of
+
+        decisions = ReviewDecisions(self.store)
+        if not decisions.latest():
+            return {}
+        configured = {
+            p for p in self.workspace.active_providers()
+            if self.workspace.hub.snapshots.summary(p).get("downloaded_at") is not None
+        }
+        return {
+            row["logical_id"]: {"decision": "ACCEPT_EXCEPTION", "reason": "Retirado da fila da Conciliação"}
+            for row in rows
+            if decisions.is_kept(row, signature_of(
+                row, [p for p in row.get("missing_in", []) if p in configured], changes_of(self.workspace, row),
+            ))
+        }
 
     def _cached_analysis(self) -> dict:
         signature = self.signature()

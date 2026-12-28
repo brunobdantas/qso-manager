@@ -187,6 +187,7 @@ export function LogPage({ workspace }) {
   }
 
   const opts = workspace || {}
+  const at = detail ? rows.findIndex((r) => r.logical_id === detail) : -1
   const paddingTop = items.length ? items[0].start : 0
   const paddingBottom = items.length
     ? virtualizer.getTotalSize() - items.at(-1).end
@@ -410,7 +411,16 @@ export function LogPage({ workspace }) {
       </div>
 
       {detail && (
-        <QsoDrawer logicalId={detail} onClose={() => setDetail(null)} />
+        <QsoDrawer
+          logicalId={detail}
+          onClose={() => setDetail(null)}
+          onPrev={at > 0 ? () => setDetail(rows[at - 1].logical_id) : null}
+          onNext={
+            at >= 0 && at < rows.length - 1
+              ? () => setDetail(rows[at + 1].logical_id)
+              : null
+          }
+        />
       )}
       {bulkOpen && (
         <BulkActionDialog
