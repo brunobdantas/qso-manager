@@ -936,3 +936,33 @@ def test_snapshot_master_uses_loaded_clublog(tmp_path):
 
     assert "<CQZ:1>4" in result["content"]
     assert result["report"]["snapshot_sources"]["CLUBLOG"]["records"] == 1
+
+
+def test_clublog_zone_loses_to_the_zone_lotw_confirms_for_the_grid():
+    qrz = adif(
+        zone_qso("KK9AWA", DXCC="291", GRIDSQUARE="EN52", CQZ="4"),
+        zone_qso("W9XYZ", DXCC="291", GRIDSQUARE="EN52XU", CQZ="4"),
+        zone_qso("K9EMPTY", DXCC="291", GRIDSQUARE="EN52"),
+        zone_qso("K9WRONG", DXCC="291", GRIDSQUARE="EN52XU", CQZ="5"),
+    )
+    lotw = adif(*(
+        zone_qso(f"N9A{suffix}", DXCC="291", GRIDSQUARE="EN52", CQZ="4", QSL_RCVD="Y")
+        for suffix in "ABCDE"
+    ))
+    clublog = adif(
+        zone_qso("KK9AWA", DXCC="291", CQZ="3"),
+        zone_qso("W9XYZ", DXCC="291", CQZ="3"),
+        zone_qso("K9EMPTY", DXCC="291", CQZ="3"),
+        zone_qso("K9WRONG", DXCC="291", CQZ="4"),
+    )
+
+    result = AwardMasterService().build(qrz, lotw, clublog)
+    sources = {}
+    for block in result["content"].split("<EOR>")[:-1]:
+        assert "<CQZ:1>4" in block
+        call = block.split("<CALL:")[1].split(">")[1].split("\n")[0]
+        sources[call] = block.split("<APP_QSOMGR_CQZ_SOURCE:")[1].split(">")[1].split("\n")[0]
+
+    assert sources["KK9AWA"] == sources["W9XYZ"] == "QRZ"
+    assert sources["K9EMPTY"] == "LOTW_GEO_CONSENSUS"
+    assert sources["K9WRONG"] == "CLUBLOG"

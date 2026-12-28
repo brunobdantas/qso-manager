@@ -48,6 +48,12 @@
 
 # Changelog
 
+## [2.0.4] - 2026-12-28
+
+### Master ADIF para o UltimateAAC
+
+- A zona CQ do Club Log, que é estimada pelo indicativo, não substitui mais uma zona do QRZ que bate com a que o LoTW confirma para o mesmo grid. Quando o QRZ não tem zona e o Club Log discorda do LoTW para aquele grid, vale a do LoTW.
+
 ## [2.0.3] - 2026-12-27
 
 ### Master ADIF para o UltimateAAC

@@ -167,7 +167,7 @@ class AwardMasterService:
             field_sources["LOTW"] += len(record)
 
         self._apply_lotw_location_consensus(merged, lotw_consensus, conflicts)
-        self._apply_clublog_cq_zone(merged, clublog_records, conflicts)
+        self._apply_clublog_cq_zone(merged, clublog_records, lotw_consensus, conflicts)
         for record in merged:
             self._finalize_record(record, conflicts)
         merged.sort(key=self._sort_key)
@@ -218,7 +218,7 @@ class AwardMasterService:
                 "same_call_grid4_history_may_normalize_precise_grid_zone": True,
                 "lotw_only_near_duplicate_requires_unique_reciprocal_match": True,
                 "unconfirmed_lotw_only_qsos_are_excluded": True,
-                "zone_priority": "lotw, lotw_consensus, clublog (CQZ), qrz",
+                "zone_priority": "lotw, lotw_consensus (or qrz agreeing with it), clublog (CQZ), qrz",
             },
             "sources": {
                 "QRZ": {
@@ -1121,9 +1121,14 @@ class AwardMasterService:
         self,
         records: Sequence[Dict[str, Any]],
         clublog_records: Sequence[Dict[str, Any]],
+        consensus: Dict[str, Dict[Tuple[str, ...], Dict[str, str]]],
         conflicts: List[Dict[str, Any]],
     ) -> None:
-        """Uses the Club Log CQ zone where LoTW gave none (Club Log has no ITU zone)."""
+        """Uses the Club Log CQ zone where LoTW gave none (Club Log has no ITU zone).
+
+        Club Log guesses the zone from the callsign, so it loses to the zone
+        LoTW confirms for the grid: a QRZ zone that agrees with that stays, and
+        an empty one is filled with it."""
         by_qso: Dict[Tuple[str, str, str], List[Dict[str, Any]]] = defaultdict(list)
         for row in clublog_records:
             zone = self._zone_value(row.get("CQZ"))
@@ -1150,6 +1155,16 @@ class AwardMasterService:
             current = self._zone_value(record.get("CQZ"))
             if zone == current or zone == self._zone_value(record.get("APP_LOTW_CQZ_INVALID")):
                 continue
+            expected = self._lotw_cq_zone_for_location(record, consensus)
+            if expected and expected != zone:
+                if current == expected:
+                    self._sanitization["cqz_clublog_rejected_by_lotw_consensus"] += 1
+                    continue
+                if not current:
+                    record["CQZ"] = expected
+                    record["APP_QSOMGR_CQZ_SOURCE"] = "LOTW_GEO_CONSENSUS"
+                    self._sanitization["cqz_filled_by_lotw_geo_consensus"] += 1
+                    continue
             if current:
                 conflicts.append(self._record_conflict(
                     record, "CQZ", current, zone,
@@ -1161,6 +1176,26 @@ class AwardMasterService:
                 self._sanitization["cqz_filled_by_clublog"] += 1
             record["CQZ"] = zone
             record["APP_QSOMGR_CQZ_SOURCE"] = "CLUBLOG"
+
+    def _lotw_cq_zone_for_location(
+        self,
+        record: Dict[str, Any],
+        consensus: Dict[str, Dict[Tuple[str, ...], Dict[str, str]]],
+    ) -> str:
+        """CQ zone LoTW confirms for the station's grid, from precise to coarse evidence."""
+        grid = self._text(record.get("GRIDSQUARE")).upper()
+        dxcc = self._text(record.get("DXCC"))
+        call = self._text(record.get("CALL")).upper()
+        if len(grid) < 4 or not dxcc:
+            return ""
+        sizes = [size for size in (8, 6, 4) if len(grid) >= size]
+        keys = [(f"call_grid{size}", (call, dxcc, grid[:size])) for size in sizes]
+        keys += [(f"dxcc_grid{size}", (dxcc, grid[:size])) for size in sizes]
+        for kind, key in keys:
+            zone = consensus.get(kind, {}).get(key, {}).get("CQZ")
+            if zone:
+                return zone
+        return ""
 
     @staticmethod
     def _lotw_confirmed(record: Dict[str, Any]) -> bool:
