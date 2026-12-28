@@ -5,9 +5,15 @@
 [![Integrations](https://github.com/brunobdantas/qso-manager/actions/workflows/release3-integrations.yml/badge.svg)](https://github.com/brunobdantas/qso-manager/actions/workflows/release3-integrations.yml)
 [![Windows](https://github.com/brunobdantas/qso-manager/actions/workflows/release4-windows-installer.yml/badge.svg)](https://github.com/brunobdantas/qso-manager/actions/workflows/release4-windows-installer.yml)
 
-**PU2BRU QSO Manager v2.0.7** é um gerenciador local-first para radioamadorismo que consolida, compara e reconcilia QSOs entre múltiplos logbooks, com foco em integridade de dados e escritas remotas auditáveis.
+**PU2BRU QSO Manager v2.0.8** é um gerenciador local-first para radioamadorismo que consolida, compara e reconcilia QSOs entre múltiplos logbooks, com foco em integridade de dados e escritas remotas auditáveis.
 
-> **Status:** Windows 11 é o alvo de produção da v2.0.7. O aplicativo Android é um companion em preview e não executa as rotinas remotas de CRUD.
+> **Status:** Windows 11 é o alvo de produção da v2.0.8. O aplicativo Android é um companion em preview e não executa as rotinas remotas de CRUD.
+
+## Correção v2.0.8 — segurança e confiança na sincronização
+
+- Usuário e senha do eQSL e do LoTW não ficam mais gravados no log do aplicativo.
+- eQSL → QRZ: um QSO com problema não interrompe o lote, e o app avisa se algum deixar de aparecer como confirmado no QRZ.
+- Os backups automáticos antigos deixam de se acumular.
 
 ## Correção v2.0.7 — nenhum indicativo fica fora do Master
 

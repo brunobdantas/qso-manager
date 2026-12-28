@@ -48,6 +48,16 @@
 
 # Changelog
 
+## [2.0.8] - 2026-12-28
+
+### Segurança e confiança na sincronização
+
+- O log do aplicativo não registra mais usuário e senha do eQSL e do LoTW. Na primeira abertura, os logs antigos são limpos e reduzidos.
+- eQSL → QRZ: um QSO recusado é informado e pulado, sem parar o lote. A rodada só para se a chave for recusada, se a primeira gravação não conferir ou após falhas seguidas.
+- eQSL → QRZ: o app confere se o QSO continua confirmado no QRZ depois da gravação e avisa quando não continua. Após três perdas na mesma rodada, os demais QSOs confirmados não são alterados.
+- Backups automáticos completos: ficam os 10 mais recentes e o último de cada mês, por fonte. As cópias ADIF dos QSOs alterados não são apagadas.
+- Ações em lote fazem uma única cópia do log por rodada, em vez de uma por QSO.
+
 ## [2.0.7] - 2026-12-28
 
 ### Master ADIF para o UltimateAAC

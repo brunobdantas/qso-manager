@@ -22,6 +22,12 @@ class CloudProviderError(RuntimeError):
     pass
 
 
+def ensure_success(response: httpx.Response, label: str) -> None:
+    """Raise on an HTTP error without the request URL, which may hold a password."""
+    if response.is_error:
+        raise CloudProviderError(f"{label} retornou HTTP {response.status_code}")
+
+
 def _adif_field(name: str, value: Any) -> str:
     if value is None or value == "":
         return ""
