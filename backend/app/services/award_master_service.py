@@ -23,6 +23,7 @@ from ..adapters.cloud_logs import records_to_adif
 from ..adif.parser import ADIFParser
 from ..core.version import __version__
 from .cloud_snapshot_store import CloudSnapshotStore
+from .us_grid6_states import state_reaches_grid4, states_of_grid6
 from .us_grid_states import STATES_BY_GRID4, cq_zone_of_state
 
 
@@ -95,7 +96,19 @@ ASCII_FALLBACKS = {
 # QRZ.com fills AA00 when a station never set its location.
 PLACEHOLDER_GRIDS = ("AA00", "AA00AA")
 DXCC_USA, DXCC_ALASKA, DXCC_HAWAII, DXCC_PUERTO_RICO = "291", "6", "110", "202"
+DXCC_CANADA = "1"
 PUERTO_RICO_CALL = re.compile(r"^[KNW]P[34]")
+# States UltimateAAC never assigns to these 4-character grids, although they reach them.
+GRID4_WITHOUT_STATE = {("FM18", "DC"), ("FM29", "DE"), ("EM75", "GA"), ("FN20", "NY"), ("FN41", "RI")}
+CONSENSUS_STATIONS = 8
+# Calls UltimateAAC cannot place (call, DXCC). It warns about them and gives the
+# QSO no credit at all, so they stay out of the file made for it.
+ULTIMATEAAC_UNREADABLE_CALLS = {
+    ("AM800CT", "281"), ("EH95E", "281"), ("GJ/IW1PRT", "122"), ("HJ0JAP/2", "116"),
+    ("K2IDA", "202"), ("KM6RM", "291"), ("KQ4YWT", "6"), ("N7BPT", "202"), ("TO4A", "84"),
+}
+# ARRL America250 calls such as W1AW/7OR; W1AW/4FL is the one it reads right.
+W1AW_STATE_CALL = re.compile(r"^W1AW/[0-9](?!FL$)[A-Z]{2}$")
 GRID_PATTERNS = {
     4: re.compile(r"^[A-R]{2}[0-9]{2}$", re.IGNORECASE),
     6: re.compile(r"^[A-R]{2}[0-9]{2}[A-X]{2}$", re.IGNORECASE),
@@ -171,9 +184,12 @@ class AwardMasterService:
             merged.append(record)
             field_sources["LOTW"] += len(record)
 
+        merged, unreadable = self._exclude_unreadable_calls(merged)
         self._apply_lotw_location_consensus(merged, lotw_consensus, conflicts)
         self._apply_clublog_cq_zone(merged, clublog_records, lotw_consensus, conflicts)
         self._drop_location_outside_grid(merged, conflicts)
+        self._coarsen_grid_outside_confirmed_state(merged, conflicts)
+        self._drop_impossible_zones(merged, conflicts)
         for record in merged:
             self._finalize_record(record, conflicts)
         merged.sort(key=self._sort_key)
@@ -185,14 +201,22 @@ class AwardMasterService:
         master_metrics = self._metrics(merged)
         # QSOs left out on purpose are not coverage the master has to keep.
         excluded_keys = {self._exact_key(record) for record in excluded}
+        unreadable_calls = {self._text(record.get("CALL")).upper() for record in unreadable}
         # Neither are QRZ states that contradict the grid.
         counters = dict(self._sanitization)
-        qrz_located = [dict(record) for record in qrz_records]
+        qrz_located = [
+            dict(record) for record in qrz_records
+            if self._text(record.get("CALL")).upper() not in unreadable_calls
+        ]
         self._drop_location_outside_grid(qrz_located, [])
         self._sanitization = defaultdict(int, counters)
         regressions = self._coverage_regressions({
             "QRZ": self._metrics(qrz_located),
-            "LOTW": self._metrics(r for r in lotw_records if self._exact_key(r) not in excluded_keys),
+            "LOTW": self._metrics(
+                r for r in lotw_records
+                if self._exact_key(r) not in excluded_keys
+                and self._text(r.get("CALL")).upper() not in unreadable_calls
+            ),
         }, master_metrics)
         blocking_regressions = [r for r in regressions if r.get("severity") == "critical"]
         coverage_warnings = [r for r in regressions if r.get("severity") != "critical"]
@@ -230,6 +254,8 @@ class AwardMasterService:
                 "lotw_only_near_duplicate_requires_unique_reciprocal_match": True,
                 "unconfirmed_lotw_only_qsos_are_excluded": True,
                 "unconfirmed_us_state_must_fit_grid": True,
+                "confirmed_us_state_outranks_precise_grid": True,
+                "calls_ultimateaac_cannot_read_are_excluded": True,
                 "zone_priority": "lotw, lotw_consensus (or qrz agreeing with it), clublog (CQZ), qrz",
             },
             "sources": {
@@ -255,6 +281,7 @@ class AwardMasterService:
                 "qrz_only": len(qrz_unmatched),
                 "lotw_only": len(lotw_only_records),
                 "lotw_only_unconfirmed_excluded": len(excluded),
+                "unreadable_calls_excluded": len(unreadable),
                 "lotw_near_duplicates_collapsed": collapsed_lotw_near_duplicates,
                 "ambiguous_groups": len(ambiguous),
                 "master_records": len(merged),
@@ -285,7 +312,14 @@ class AwardMasterService:
                 "conflicts": conflicts,
                 "ambiguous": ambiguous,
                 "regressions": regressions,
-                "excluded": [self._excluded_item(record) for record in excluded],
+                "excluded": [
+                    *(self._excluded_item(record) for record in excluded),
+                    *(self._excluded_item(
+                        record,
+                        "O UltimateAAC não reconhece o indicativo e não dá crédito a este QSO; "
+                        "não foi incluído no Master.",
+                    ) for record in unreadable),
+                ],
             },
         }
 
@@ -1119,14 +1153,29 @@ class AwardMasterService:
                 excluded.append(record)
         return kept, excluded
 
-    def _excluded_item(self, record: Dict[str, Any]) -> Dict[str, Any]:
+    def _exclude_unreadable_calls(
+        self, records: Sequence[Dict[str, Any]]
+    ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+        kept: List[Dict[str, Any]] = []
+        unreadable: List[Dict[str, Any]] = []
+        for record in records:
+            call = self._text(record.get("CALL")).upper()
+            known = (call, self._zone_value(record.get("DXCC"))) in ULTIMATEAAC_UNREADABLE_CALLS
+            (unreadable if known or W1AW_STATE_CALL.match(call) else kept).append(record)
+        return kept, unreadable
+
+    def _excluded_item(
+        self,
+        record: Dict[str, Any],
+        reason: str = "QSO sem confirmação que só existe no LoTW; não foi incluído no Master.",
+    ) -> Dict[str, Any]:
         return {
             "call": self._text(record.get("CALL")),
             "date": self._text(record.get("QSO_DATE")),
             "time": self._text(record.get("TIME_ON")),
             "band": self._text(record.get("BAND")),
             "mode": self._canonical_mode(record),
-            "reason": "QSO sem confirmação que só existe no LoTW; não foi incluído no Master.",
+            "reason": reason,
         }
 
     def _apply_clublog_cq_zone(
@@ -1202,7 +1251,7 @@ class AwardMasterService:
             dxcc = self._zone_value(record.get("DXCC"))
             grid = self._text(record.get("GRIDSQUARE")).upper()
             if dxcc == DXCC_USA:
-                states = STATES_BY_GRID4.get(grid[:4])
+                states = states_of_grid6(grid) or STATES_BY_GRID4.get(grid[:4])
             elif dxcc in {DXCC_ALASKA, DXCC_HAWAII}:
                 states = frozenset({"AK" if dxcc == DXCC_ALASKA else "HI"})
             elif dxcc == DXCC_PUERTO_RICO and not PUERTO_RICO_CALL.match(self._text(record.get("CALL")).upper()):
@@ -1247,6 +1296,105 @@ class AwardMasterService:
             else:
                 del record["CQZ"]
                 record["APP_QSOMGR_CQZ_SOURCE"] = "NONE"
+
+    def _coarsen_grid_outside_confirmed_state(
+        self, records: Sequence[Dict[str, Any]], conflicts: List[Dict[str, Any]]
+    ) -> None:
+        """Keeps the state LoTW confirms when the station's 6-character grid is in another one.
+
+        Award programs take the state from a precise grid, so the confirmed
+        state would be credited to a neighbour. The 4-character grid agrees with
+        both. Where not even that holds, the grid is left out, unless it is the
+        only QSO with that grid on the band."""
+        on_band: Dict[Tuple[str, str], int] = defaultdict(int)
+        for record in records:
+            on_band[self._grid_band_key(record)] += 1
+        for record in records:
+            state = self._text(record.get("STATE")).upper()
+            grid = self._text(record.get("GRIDSQUARE")).upper()
+            if (
+                not self._lotw_confirmed(record)
+                or self._zone_value(record.get("DXCC")) != DXCC_USA
+                or state not in US_STATES
+            ):
+                continue
+            states = states_of_grid6(grid)
+            if states is None or state in states:
+                continue
+            grid4, key = grid[:4], self._grid_band_key(record)
+            fits = state_reaches_grid4(state, grid4) and (grid4, state) not in GRID4_WITHOUT_STATE
+            if fits or on_band[key] < 2:
+                record["GRIDSQUARE"] = grid4
+                self._sanitization["grid_outside_confirmed_state_coarsened"] += 1
+            else:
+                del record["GRIDSQUARE"]
+                on_band[key] -= 1
+                self._sanitization["grid_outside_confirmed_state_removed"] += 1
+            conflicts.append(self._record_conflict(
+                record, "GRIDSQUARE", grid, self._text(record.get("GRIDSQUARE")),
+                f"O LoTW confirma o estado {state}, mas o grid {grid} fica em {', '.join(sorted(states))}; "
+                "grid reduzido a 4 caracteres, ou omitido, para manter o estado confirmado.",
+            ))
+
+    def _grid_band_key(self, record: Dict[str, Any]) -> Tuple[str, str]:
+        return (
+            self._text(record.get("GRIDSQUARE")).upper()[:4],
+            self._text(record.get("BAND")).upper(),
+        )
+
+    def _drop_impossible_zones(
+        self, records: Sequence[Dict[str, Any]], conflicts: List[Dict[str, Any]]
+    ) -> None:
+        """Omits zones the station declared in LoTW but that its grid rules out."""
+        votes: Dict[Tuple[str, ...], Dict[str, set]] = defaultdict(lambda: defaultdict(set))
+        for record in records:
+            if not self._lotw_confirmed(record):
+                continue
+            for field in ZONE_FIELDS:
+                zone, key = self._zone_value(record.get(field)), self._zone_place(field, record)
+                if zone and key:
+                    votes[key][zone].add(self._text(record.get("CALL")).upper())
+
+        for record in records:
+            grid = self._text(record.get("GRIDSQUARE")).upper()
+            if len(grid) < 4:
+                continue
+            call = self._text(record.get("CALL")).upper()
+            for field in ZONE_FIELDS:
+                zone = self._zone_value(record.get(field))
+                if not zone:
+                    continue
+                reason = ""
+                if call.endswith("/MM"):
+                    reason = "Estação embarcada: a zona é a do porto de origem, não a do grid"
+                elif (
+                    field == "CQZ" and zone == "2" and grid[1] <= "N"
+                    and self._zone_value(record.get("DXCC")) == DXCC_CANADA
+                ):
+                    reason = "A zona CQ 2 só existe acima de 50 graus norte"
+                else:
+                    place = votes.get(self._zone_place(field, record), {})
+                    others = {name: len(calls) for name, calls in place.items() if name != zone}
+                    most = max(others.values(), default=0)
+                    if most >= CONSENSUS_STATIONS and most >= CONSENSUS_STATIONS * len(place.get(zone, ())):
+                        reason = f"As demais estações do grid {grid[:4]} confirmam outra zona no LoTW"
+                if not reason:
+                    continue
+                conflicts.append(self._record_conflict(
+                    record, field, zone, "", f"{reason}; campo omitido.",
+                ))
+                del record[field]
+                record[f"APP_QSOMGR_{field}_SOURCE"] = "NONE"
+                self._sanitization[f"impossible_{field.lower()}_removed"] += 1
+
+    def _zone_place(self, field: str, record: Dict[str, Any]) -> Tuple[str, ...]:
+        grid = self._text(record.get("GRIDSQUARE")).upper()
+        dxcc = self._zone_value(record.get("DXCC"))
+        if len(grid) < 4 or not dxcc:
+            return ()
+        # Zones follow state lines in the US and Canada.
+        state = self._text(record.get("STATE")).upper() if dxcc in {DXCC_USA, DXCC_CANADA} else ""
+        return () if dxcc in {DXCC_USA, DXCC_CANADA} and not state else (field, dxcc, grid[:4], state)
 
     def _lotw_cq_zone_for_location(
         self,

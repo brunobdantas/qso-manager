@@ -48,6 +48,16 @@
 
 # Changelog
 
+## [2.0.6] - 2026-12-28
+
+### Master ADIF para o UltimateAAC
+
+- Nos QSOs que o LoTW confirma com um estado, mas com um grid de 6 caracteres que fica em outro, o estado é mantido e o grid é reduzido a 4 caracteres. Se nem o grid de 4 caracteres combina, ele é omitido, desde que outro QSO da mesma banda já tenha esse grid. Antes, o UltimateAAC creditava o estado vizinho.
+- Nos QSOs sem confirmação no LoTW, o estado passa a ser conferido com o grid de 6 caracteres.
+- Zonas CQ e ITU impossíveis para o grid são omitidas: estações embarcadas (/MM), zona CQ 2 no Canadá abaixo de 50 graus norte, e zonas que contrariam as demais estações do mesmo grid no LoTW.
+- Indicativos que o UltimateAAC não reconhece, como W1AW/7OR, ficam fora do Master. O programa não dá nenhum crédito a esses QSOs.
+- Tudo aparece na auditoria em CSV.
+
 ## [2.0.5] - 2026-12-28
 
 ### Master ADIF para o UltimateAAC

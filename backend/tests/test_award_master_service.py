@@ -4,6 +4,7 @@ import pytest
 
 from app.services.award_master_service import AwardMasterError, AwardMasterService, US_STATES
 from app.services.cloud_snapshot_store import CloudSnapshotStore
+from app.services.us_grid6_states import _SUBSQUARES, _squares, state_reaches_grid4, states_of_grid6
 from app.services.us_grid_states import STATES_BY_GRID4
 
 
@@ -345,11 +346,11 @@ def test_confirmed_lotw_history_can_normalize_qrz_only_zone_with_two_observation
 
 def test_qrz_only_plausible_grid_is_never_removed_without_source_native_evidence():
     qrz = adif(adif_record(
-        CALL="K2IDA", QSO_DATE="20260927", TIME_ON="123000", BAND="15M",
+        CALL="K2IDB", QSO_DATE="20260927", TIME_ON="123000", BAND="15M",
         MODE="FT8", DXCC="202", COUNTRY="Puerto Rico", GRIDSQUARE="FK68KJ", CQZ="8",
     ))
     lotw = adif(adif_record(
-        CALL="K2IDA", QSO_DATE="20260927", TIME_ON="123000", BAND="15M",
+        CALL="K2IDB", QSO_DATE="20260927", TIME_ON="123000", BAND="15M",
         MODE="FT8",
     ))
 
@@ -991,7 +992,7 @@ def test_unconfirmed_state_that_does_not_fit_the_grid_is_omitted():
         zone_qso("KA1MXL", DXCC="291", GRIDSQUARE="FN41HS", STATE="RI", CNTY="RI,Kent", CQZ="5"),
         zone_qso("W9NOGRID", DXCC="291", STATE="WI", CQZ="4"),
         zone_qso("AH6FX", DXCC="110", GRIDSQUARE="BL01XK", STATE="VA", CQZ="31"),
-        zone_qso("N7BPT", DXCC="202", GRIDSQUARE="FK68", STATE="PR", CNTY="PR,Moca", CQZ="8"),
+        zone_qso("N7KP", DXCC="202", GRIDSQUARE="FK68", STATE="PR", CNTY="PR,Moca", CQZ="8"),
         zone_qso("KP4AA", DXCC="202", GRIDSQUARE="FK68", STATE="PR", CQZ="8"),
         zone_qso("ZV8PA", DXCC="108", GRIDSQUARE="AA00aa", CQZ="11"),
     )
@@ -1008,7 +1009,7 @@ def test_unconfirmed_state_that_does_not_fit_the_grid_is_omitted():
     assert rows["KA1MXL"]["STATE"] == "RI" and rows["KA1MXL"]["CQZ"] == "5"
     assert rows["W9NOGRID"]["STATE"] == "WI"
     assert "STATE" not in rows["AH6FX"]
-    assert "STATE" not in rows["N7BPT"] and rows["N7BPT"]["CNTY"] == "PR,Moca"
+    assert "STATE" not in rows["N7KP"] and rows["N7KP"]["CNTY"] == "PR,Moca"
     assert rows["KP4AA"]["STATE"] == "PR"
     assert "GRIDSQUARE" not in rows["ZV8PA"]
     assert "K9IO" in AwardMasterService().audit_csv(result)
@@ -1028,3 +1029,81 @@ def test_grid_table_covers_every_state():
     assert states == US_STATES | {"DC"}
     assert STATES_BY_GRID4["FN41"] == {"CT", "MA", "NY", "RI"}
     assert STATES_BY_GRID4["DM79"] == {"CO"}
+
+
+def test_confirmed_state_outranks_a_grid_in_another_state():
+    confirmed = {"DXCC": "291", "CQZ": "5", "QSL_RCVD": "Y"}
+    log = adif(
+        # Berks county, PA, but the square is in New Jersey: FN20 fits both.
+        zone_qso("AA3B", GRIDSQUARE="FN20RE", STATE="PA", **confirmed),
+        # No part of FN31 is in Massachusetts, and another QSO has the grid.
+        zone_qso("K1SFA", GRIDSQUARE="FN31LL", STATE="MA", **confirmed),
+        zone_qso("W1AA", GRIDSQUARE="FN31", STATE="CT", **confirmed),
+        # The only QSO with the grid keeps it.
+        zone_qso("KA0NC", GRIDSQUARE="EN20CT", STATE="NE", **{**confirmed, "CQZ": "4"}),
+        # The square is shared by both states.
+        zone_qso("K2DBK", GRIDSQUARE="FN21XB", STATE="NJ", **confirmed),
+    )
+
+    result = AwardMasterService().certified_export(log, log)
+    rows = master_fields(result)
+
+    assert rows["AA3B"]["STATE"] == "PA" and rows["AA3B"]["GRIDSQUARE"] == "FN20"
+    assert rows["K1SFA"]["STATE"] == "MA" and "GRIDSQUARE" not in rows["K1SFA"]
+    assert rows["KA0NC"]["GRIDSQUARE"] == "EN20"
+    assert rows["K2DBK"]["GRIDSQUARE"] == "FN21XB"
+    assert "FN20RE" in AwardMasterService().audit_csv(result)
+
+
+def test_unconfirmed_state_is_checked_against_the_precise_grid():
+    qrz = adif(zone_qso("W2WTF", DXCC="291", GRIDSQUARE="EM84PM", STATE="GA", CQZ="5"))
+    lotw = adif(zone_qso("W2WTF", DXCC="291", QSL_RCVD="N"))
+
+    assert "STATE" not in master_fields(AwardMasterService().certified_export(qrz, lotw))["W2WTF"]
+
+
+def test_zones_the_grid_rules_out_are_omitted():
+    sicily = [
+        zone_qso(f"IT9{letter}AA", DXCC="248", GRIDSQUARE="JM78", CQZ="15", ITUZ="28", QSL_RCVD="Y")
+        for letter in "ABCDEFGH"
+    ]
+    log = adif(
+        *sicily,
+        zone_qso("IT9LCC", DXCC="248", GRIDSQUARE="JM78SF", CQZ="33", ITUZ="37", QSL_RCVD="Y"),
+        zone_qso("HA3FOK/MM", DXCC="0", GRIDSQUARE="FL71", CQZ="15", ITUZ="28", QSL_RCVD="Y"),
+        zone_qso("VA2WM", DXCC="1", GRIDSQUARE="FN58UI", STATE="QC", CQZ="2", QSL_RCVD="Y"),
+        zone_qso("VO2AA", DXCC="1", GRIDSQUARE="GO03", STATE="NL", CQZ="2", QSL_RCVD="Y"),
+    )
+
+    rows = master_fields(AwardMasterService().build(log, log))
+
+    assert rows["IT9AAA"]["CQZ"] == "15" and "CQZ" not in rows["IT9LCC"] and "ITUZ" not in rows["IT9LCC"]
+    assert "CQZ" not in rows["HA3FOK/MM"] and "ITUZ" not in rows["HA3FOK/MM"]
+    assert "CQZ" not in rows["VA2WM"] and rows["VO2AA"]["CQZ"] == "2"
+
+
+def test_calls_ultimateaac_cannot_read_are_left_out_and_audited():
+    log = adif(
+        zone_qso("W1AW/7OR", DXCC="291", STATE="OR"),
+        zone_qso("W1AW/4FL", DXCC="291", STATE="FL"),
+        zone_qso("KM6RM", DXCC="291", STATE="FL", GRIDSQUARE="EL87"),
+        # The same call from another country is readable.
+        zone_qso("K2IDA", DXCC="291", STATE="NJ"),
+    )
+
+    result = AwardMasterService().certified_export(log, log)
+
+    assert set(master_fields(result)) == {"W1AW/4FL", "K2IDA"}
+    assert result["report"]["merge"]["unreadable_calls_excluded"] == 2
+    assert "W1AW/7OR" in AwardMasterService().audit_csv(result)
+
+
+def test_grid6_table():
+    assert states_of_grid6("FN20RE") == {"NJ"}
+    assert states_of_grid6("FN21XB66") == {"NJ", "NY"}
+    assert states_of_grid6("DM79AA") is None and states_of_grid6("FN20") is None
+    assert not state_reaches_grid4("MA", "FN31") and state_reaches_grid4("PA", "FN20")
+    for grid4 in _SUBSQUARES:
+        squares = _squares(grid4)
+        assert len(squares) == 576
+        assert set().union(*squares) <= STATES_BY_GRID4[grid4]
