@@ -126,6 +126,20 @@ describe('Painel', () => {
     expect(screen.getByText('12.480 QSOs comparáveis')).toBeVisible()
   })
 
+  it('does not say the log is fine before the first analysis ends', () => {
+    render(
+      <Overview
+        indexing
+        boot={{ ...boot, issues: { total: 0, counts: {}, items: [] } }}
+        navigate={vi.fn()}
+        syncAll={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Conferindo o seu log…')).toBeVisible()
+    expect(screen.queryByText('Nenhum caso pendente')).toBeNull()
+    expect(screen.queryByText('nada pendente')).toBeNull()
+  })
+
   it('guides a fresh install to configure sources', async () => {
     const navigate = vi.fn()
     render(

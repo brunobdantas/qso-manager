@@ -2,6 +2,7 @@ import React from 'react'
 import { ArrowRight, RefreshCw } from 'lucide-react'
 import { DailyRoutine } from '../components/DailyRoutine.jsx'
 import { SyncProgress } from '../components/SyncProgress.jsx'
+import { SkeletonRows } from '../components/Skeleton.tsx'
 import { Button, Empty } from '../components/ui.jsx'
 import { dt, fmt, sourceCountLabel } from '../lib/format.ts'
 
@@ -11,7 +12,8 @@ const ISSUE_LABELS = {
   DUPLICATE: ['Duplicado', 'bad'],
 }
 
-export function headline(total) {
+export function headline(total, checking) {
+  if (checking) return 'Conferindo o seu log…'
   if (!total) return 'Seu log está em dia'
   if (total === 1) return 'Seu log tem 1 caso para revisar'
   return `Seu log tem ${fmt(total)} casos para revisar`
@@ -43,7 +45,7 @@ function today() {
   })
 }
 
-export function Overview({ boot, navigate, syncAll, busy, syncJob }) {
+export function Overview({ boot, navigate, syncAll, busy, syncJob, indexing }) {
   const summary = boot?.dashboard?.summary || {},
     issues = boot?.issues || {},
     counts = issues.counts || {},
@@ -51,6 +53,8 @@ export function Overview({ boot, navigate, syncAll, busy, syncJob }) {
   const scoped = providers.filter((p) => p.participates !== false)
   const ready = scoped.filter((p) => sourceState(p)[0] === 'ok').length
   const total = Number(issues.total || 0)
+  // Before the first analysis ends, zero would read as "nothing to do".
+  const count = (value) => (indexing ? '…' : fmt(value))
   const breakdown = issueBreakdown(counts)
   const top = (issues.items || []).slice(0, 5)
 
@@ -92,22 +96,24 @@ export function Overview({ boot, navigate, syncAll, busy, syncJob }) {
       <section className="u-dash-kpis" aria-label="Resumo">
         <button onClick={() => navigate('log')}>
           <span>QSOs no QRZ</span>
-          <b>{fmt(summary.reference_qsos)}</b>
+          <b>{count(summary.reference_qsos)}</b>
           <small>referência operacional</small>
         </button>
         <button onClick={() => navigate('inbox')}>
           <span>Casos para revisar</span>
-          <b className={total ? 'warn' : ''}>{fmt(total)}</b>
-          <small>{breakdown || 'nada pendente'}</small>
+          <b className={total ? 'warn' : ''}>{count(total)}</b>
+          <small>
+            {indexing ? 'conferindo' : breakdown || 'nada pendente'}
+          </small>
         </button>
         <button onClick={() => navigate('qsl')}>
           <span>Com evidência QSL</span>
-          <b>{fmt(counts.qsl)}</b>
+          <b>{count(counts.qsl)}</b>
           <small>LoTW ou eQSL</small>
         </button>
         <button onClick={() => navigate('log')}>
           <span>QSOs multifonte</span>
-          <b>{fmt(summary.multi_source)}</b>
+          <b>{count(summary.multi_source)}</b>
           <small>presentes em mais de uma fonte</small>
         </button>
       </section>
@@ -115,7 +121,7 @@ export function Overview({ boot, navigate, syncAll, busy, syncJob }) {
       <div className="u-dash-grid">
         <section className="u-dash-card">
           <header>
-            <h2>{headline(total)}</h2>
+            <h2>{headline(total, indexing)}</h2>
             {total > 0 && (
               <button className="u-link" onClick={() => navigate('inbox')}>
                 Ver {total === 1 ? 'o caso' : `os ${fmt(total)}`}
@@ -143,6 +149,8 @@ export function Overview({ boot, navigate, syncAll, busy, syncJob }) {
                 )
               })}
             </ol>
+          ) : indexing ? (
+            <SkeletonRows rows={4} />
           ) : (
             <Empty title="Nenhum caso pendente">
               Atualize as fontes para conferir de novo.

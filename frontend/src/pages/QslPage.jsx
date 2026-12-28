@@ -36,7 +36,11 @@ export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
     setSyncBusy('check')
     card.current?.scrollIntoView?.({ block: 'start' })
     api('/api/product/qsl/eqsl-qrz/plan')
-      .then(setSyncPlan)
+      .then((plan) => {
+        setSyncPlan(plan)
+        // The page is tall enough to scroll only after the plan is drawn.
+        setTimeout(() => card.current?.scrollIntoView?.({ block: 'start' }))
+      })
       .catch((e) => setGlobalMessage('Erro: ' + e.message))
       .finally(() => setSyncBusy(''))
     // Only when the page opens.
