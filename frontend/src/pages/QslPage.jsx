@@ -13,6 +13,8 @@ import { confirmAction } from '../lib/confirm.ts'
 import { QslProposals } from '../components/QslProposals.jsx'
 import { SkeletonRows } from '../components/Skeleton.tsx'
 import { EqslQrzResult } from '../components/EqslQrzResult.jsx'
+import { EqslReview, EqslUnmatched } from '../components/EqslReview.jsx'
+import { EqslRoutine } from '../components/EqslRoutine.jsx'
 
 export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
   const s = qsl?.summary || {}
@@ -61,12 +63,46 @@ export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
       }))
     )
       return
+    await runApply({ limit: Math.min(n, 500) })
+  }
+
+  async function approvePairs(rows) {
+    if (
+      !(await confirmAction({
+        title: 'Gravar os pares aprovados',
+        confirmLabel: 'Gravar ' + fmt(rows.length) + ' no QRZ',
+        message:
+          'Marcar ' +
+          fmt(rows.length) +
+          ' QSO(s) como confirmados por eQSL no QRZ, com a data de recebimento do cartão?\n\nSó esses dois campos mudam. O aplicativo faz backup, grava um primeiro QSO, confere e só então segue com os demais.',
+      }))
+    )
+      return
+    await runApply({ pair_ids: rows.map((r) => r.pair_id) })
+  }
+
+  async function ignorePairs(pair_ids, ignored) {
+    setSyncBusy('ignore')
+    try {
+      await api('/api/product/qsl/eqsl-qrz/ignore', {
+        method: 'POST',
+        body: JSON.stringify({ pair_ids, ignored }),
+      })
+      setSyncPlan(await api('/api/product/qsl/eqsl-qrz/plan'))
+    } catch (e) {
+      setGlobalMessage('Erro: ' + e.message)
+    } finally {
+      setSyncBusy('')
+    }
+  }
+
+  async function runApply(request) {
     setSyncBusy('apply')
     setSyncResult(null)
     try {
       const result = await api('/api/product/qsl/eqsl-qrz/apply', {
         method: 'POST',
-        body: JSON.stringify({ confirm: true, limit: Math.min(n, 500) }),
+        body: JSON.stringify({ confirm: true, ...request }),
       })
       setSyncResult(result)
       const failed = (result.errors || []).length
@@ -94,10 +130,8 @@ export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
   }
 
   const ps = syncPlan?.summary || {}
-  const manualTotal =
-    Number(ps.manual_review || 0) + Number(ps.date_conflicts || 0)
   const diagnosticTotal =
-    Number(ps.collisions || 0) + Number(ps.missing_explicit_date || 0)
+    Number(ps.date_conflicts || 0) + Number(ps.missing_explicit_date || 0)
   return (
     <>
       <PageHead
@@ -147,8 +181,8 @@ export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
               diferença máxima de 2 minutos e pareamento estritamente 1:1.
             </p>
             <small>
-              Casos ambíguos, sem data explícita ou fora da janela ficam para
-              revisão e nunca são gravados automaticamente.
+              Os demais casos, com até 5 minutos de diferença, ficam para a sua
+              aprovação e nunca são gravados automaticamente.
             </small>
           </div>
           <Button disabled={!!syncBusy} onClick={analyzeEqslQrz}>
@@ -161,7 +195,7 @@ export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
           <>
             <div className="u-metrics static">
               <div>
-                <span>Atualizações seguras</span>
+                <span>Automáticas</span>
                 <b>{fmt(ps.safe_updates)}</b>
               </div>
               <div>
@@ -173,8 +207,8 @@ export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
                 <b>{fmt(ps.date_alignments)}</b>
               </div>
               <div>
-                <span>Revisão acionável</span>
-                <b>{fmt(manualTotal)}</b>
+                <span>Para aprovar</span>
+                <b>{fmt(ps.review)}</b>
               </div>
             </div>
             <div className="u-eqsl-sync-meta">
@@ -240,23 +274,24 @@ export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
               </span>
             </div>
             <EqslQrzResult result={syncResult} />
-            {!!manualTotal && (
-              <Notice tone="warn">
-                {fmt(ps.manual_review)} candidato(s) próximo(s) fora da janela
-                automática e {fmt(ps.date_conflicts)} conflito(s) de data
-                requerem revisão.
-              </Notice>
-            )}
+            <EqslReview
+              key={syncPlan.snapshot_freshness?.QRZ + '-' + ps.review}
+              plan={syncPlan}
+              busy={!!syncBusy}
+              onApprove={approvePairs}
+              onIgnore={ignorePairs}
+            />
+            <EqslUnmatched groups={syncPlan.unmatched_groups} />
             {!!diagnosticTotal && (
               <Notice>
-                {fmt(ps.collisions)} colisão(ões) histórica(s) e{' '}
-                {fmt(ps.missing_explicit_date)} evidência(s) sem data explícita
-                ficam apenas como diagnóstico e nunca são gravadas
-                automaticamente.
+                {fmt(ps.date_conflicts)} cartão(ões) com mais de uma data de
+                recebimento e {fmt(ps.missing_explicit_date)} sem data ficam de
+                fora.
               </Notice>
             )}
           </>
         )}
+        <EqslRoutine onError={(text) => setGlobalMessage('Erro: ' + text)} />
       </Card>
       {!qsl?.ready ? (
         qsl?.loading || qsl?.lazy ? null : (

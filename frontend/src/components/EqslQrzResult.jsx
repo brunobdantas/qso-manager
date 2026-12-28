@@ -25,6 +25,8 @@ function QsoList({ items, detail }) {
 export function EqslQrzResult({ result }) {
   const errors = result?.errors || []
   const lost = result?.confirmation_lost || []
+  const starless = lost.filter((q) => q.lotw)
+  const unconfirmed = lost.filter((q) => !q.lotw)
   const held = result?.held_confirmed || []
   if (!errors.length && !lost.length && !held.length && !result?.stopped)
     return null
@@ -35,18 +37,25 @@ export function EqslQrzResult({ result }) {
           A gravação parou antes do fim. {result.stopped}
         </Notice>
       )}
-      {!!lost.length && (
+      {!!starless.length && (
+        <Notice>
+          {fmt(starless.length)} QSO(s) perderam a estrela de confirmado no QRZ.
+          A confirmação do LoTW continua marcada. Para tentar recuperar a
+          estrela, atualize o LoTW por data no site do QRZ.
+          <QsoList items={starless} />
+        </Notice>
+      )}
+      {!!unconfirmed.length && (
         <Notice tone="warn">
-          {fmt(lost.length)} QSO(s) deixaram de aparecer como confirmados no QRZ
-          depois da gravação. Importe o LoTW no site do QRZ para tentar
-          recuperar o status.
-          <QsoList items={lost} />
+          {fmt(unconfirmed.length)} QSO(s) confirmados só pelo QRZ, sem LoTW,
+          deixaram de aparecer como confirmados depois da gravação.
+          <QsoList items={unconfirmed} />
         </Notice>
       )}
       {!!held.length && (
         <Notice tone="warn">
-          {fmt(held.length)} QSO(s) já confirmados no QRZ não foram alterados,
-          para não perderem o status.
+          {fmt(held.length)} QSO(s) confirmados só pelo QRZ, sem LoTW, não foram
+          alterados, porque outros perderam essa confirmação nesta rodada.
           <QsoList items={held} />
         </Notice>
       )}

@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import time
 
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
 
 from ..adapters.cloud_logs import CloudProviderError, records_to_adif
 from ..adif.parser import ADIFParser
@@ -207,9 +207,20 @@ class ProductService(OnlineService):
             self.sync("EQSL_INBOX")
         return self._eqsl_qrz_service().plan()
 
-    def eqsl_qrz_apply(self, confirm: bool = False, limit: int = 500) -> Dict[str, Any]:
-        """Apply the strict eQSL -> QRZ plan; dry-run unless confirm=True."""
-        result = self._eqsl_qrz_service().apply(confirm=confirm, limit=limit)
+    def eqsl_qrz_ignore(self, pair_ids: List[str], ignored: bool = True) -> Dict[str, Any]:
+        return self._eqsl_qrz_service().set_ignored(pair_ids, ignored)
+
+    def eqsl_qrz_apply(
+        self,
+        confirm: bool = False,
+        limit: int = 500,
+        pair_ids: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        """Apply the strict eQSL -> QRZ plan, or only the approved pairs.
+
+        Dry-run unless confirm=True.
+        """
+        result = self._eqsl_qrz_service().apply(confirm=confirm, limit=limit, pair_ids=pair_ids)
         if result.get("updated") or result.get("errors"):
             errors, lost = result.get("errors") or [], result.get("confirmation_lost") or []
             QSOManagerActivityStore().append(
@@ -219,6 +230,7 @@ class ProductService(OnlineService):
                     "updated": result.get("updated", 0),
                     "errors": errors[:50],
                     "stopped": result.get("stopped"),
+                    "approved_by_hand": pair_ids is not None,
                     "confirmation_lost": lost,
                     "live_backup": result.get("live_backup"),
                 },

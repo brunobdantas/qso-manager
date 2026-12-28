@@ -537,6 +537,24 @@
         "title": "DivergenceResponse",
         "type": "object"
       },
+      "EqslAutoRequest": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "interval_hours": {
+            "default": 24,
+            "maximum": 168.0,
+            "minimum": 6.0,
+            "title": "Interval Hours",
+            "type": "integer"
+          }
+        },
+        "required": ["enabled"],
+        "title": "EqslAutoRequest",
+        "type": "object"
+      },
       "EqslQrzApplyRequest": {
         "properties": {
           "confirm": {
@@ -550,9 +568,46 @@
             "minimum": 1.0,
             "title": "Limit",
             "type": "integer"
+          },
+          "pair_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pair Ids"
           }
         },
         "title": "EqslQrzApplyRequest",
+        "type": "object"
+      },
+      "EqslQrzIgnoreRequest": {
+        "properties": {
+          "ignored": {
+            "default": true,
+            "title": "Ignored",
+            "type": "boolean"
+          },
+          "pair_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Pair Ids",
+            "type": "array"
+          }
+        },
+        "required": ["pair_ids"],
+        "title": "EqslQrzIgnoreRequest",
         "type": "object"
       },
       "ExportRequest": {
@@ -2010,7 +2065,7 @@
   "info": {
     "description": "Local-first QSO management, ADIF reconciliation, QSL evidence and audited logbook synchronization",
     "title": "PU2BRU QSO Manager API",
-    "version": "2.0.9"
+    "version": "2.1.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -4549,6 +4604,95 @@
           }
         },
         "summary": "Eqsl Qrz Apply",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/qsl/eqsl-qrz/auto": {
+      "get": {
+        "operationId": "eqsl_qrz_auto_api_product_qsl_eqsl_qrz_auto_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Eqsl Qrz Auto",
+        "tags": ["product"]
+      },
+      "post": {
+        "operationId": "configure_eqsl_qrz_auto_api_product_qsl_eqsl_qrz_auto_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EqslAutoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Configure Eqsl Qrz Auto",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/qsl/eqsl-qrz/ignore": {
+      "post": {
+        "operationId": "eqsl_qrz_ignore_api_product_qsl_eqsl_qrz_ignore_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EqslQrzIgnoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Eqsl Qrz Ignore",
         "tags": ["product"]
       }
     },
