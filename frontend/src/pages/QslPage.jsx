@@ -12,11 +12,13 @@ import { dt, fmt } from '../lib/format.ts'
 import { confirmAction } from '../lib/confirm.ts'
 import { QslProposals } from '../components/QslProposals.jsx'
 import { SkeletonRows } from '../components/Skeleton.tsx'
+import { EqslQrzResult } from '../components/EqslQrzResult.jsx'
 
 export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
   const s = qsl?.summary || {}
   const [syncPlan, setSyncPlan] = useState(null)
   const [syncBusy, setSyncBusy] = useState('')
+  const [syncResult, setSyncResult] = useState(null)
   const dateLabel = (value) => {
     const v = String(value || '').replace(/-/g, '')
     return /^\d{8}$/.test(v)
@@ -60,11 +62,14 @@ export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
     )
       return
     setSyncBusy('apply')
+    setSyncResult(null)
     try {
       const result = await api('/api/product/qsl/eqsl-qrz/apply', {
         method: 'POST',
         body: JSON.stringify({ confirm: true, limit: Math.min(n, 500) }),
       })
+      setSyncResult(result)
+      const failed = (result.errors || []).length
       const suffix = result.full_resync
         ? 'QRZ resincronizado após a gravação.'
         : 'Atualizações verificadas; uma resincronização completa do QRZ ficou pendente.'
@@ -73,7 +78,9 @@ export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
           fmt(result.updated) +
           ' atualizado(s), ' +
           fmt(result.skipped) +
-          ' já alinhado(s). ' +
+          ' já alinhado(s)' +
+          (failed ? ', ' + fmt(failed) + ' com erro' : '') +
+          '. ' +
           suffix,
       )
       await onChanged()
@@ -232,6 +239,7 @@ export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
                 CONTEST_ID e LoTW.
               </span>
             </div>
+            <EqslQrzResult result={syncResult} />
             {!!manualTotal && (
               <Notice tone="warn">
                 {fmt(ps.manual_review)} candidato(s) próximo(s) fora da janela

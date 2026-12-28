@@ -16,6 +16,7 @@ from ..adif.parser import ADIFParser
 from ..core.version import __version__
 from .eqsl_qrz_sync_service import EqslQrzSyncService
 from .bootstrap_cache_service import BootstrapCache
+from .qso_manager_activity import QSOManagerActivityStore
 from .qso_manager_workspace import QSOManagerWorkspace
 from .source_scope_store import SourceScopeStore
 from .online_service import OnlineService
@@ -208,7 +209,22 @@ class ProductService(OnlineService):
 
     def eqsl_qrz_apply(self, confirm: bool = False, limit: int = 500) -> Dict[str, Any]:
         """Apply the strict eQSL -> QRZ plan; dry-run unless confirm=True."""
-        return self._eqsl_qrz_service().apply(confirm=confirm, limit=limit)
+        result = self._eqsl_qrz_service().apply(confirm=confirm, limit=limit)
+        if result.get("updated") or result.get("errors"):
+            errors, lost = result.get("errors") or [], result.get("confirmation_lost") or []
+            QSOManagerActivityStore().append(
+                "EQSL_QRZ",
+                f"eQSL → QRZ: {result.get('updated', 0)} atualizado(s), {len(errors)} com erro",
+                {
+                    "updated": result.get("updated", 0),
+                    "errors": errors[:50],
+                    "stopped": result.get("stopped"),
+                    "confirmation_lost": lost,
+                    "live_backup": result.get("live_backup"),
+                },
+                status="PARTIAL" if errors or lost else "OK",
+            )
+        return result
 
     def export_reference_adif(self) -> Dict[str, Any]:
         records = self.snapshots.load("QRZ").get("records") or []

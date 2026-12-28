@@ -10,7 +10,7 @@ from urllib.parse import urljoin
 
 import httpx
 
-from .cloud_logs import CloudLogAdapter, CloudProviderError
+from .cloud_logs import CloudLogAdapter, CloudProviderError, ensure_success
 from .hrdlog import HRDLogCloudAdapter  # noqa: F401 - re-exported for online_service
 from ..adif.parser import ADIFParser
 from ..core.version import __version__
@@ -513,7 +513,7 @@ class EQSLInboxAdapter(CloudLogAdapter):
             params=self._params(),
             headers={"User-Agent": self.USER_AGENT},
         )
-        response.raise_for_status()
+        ensure_success(response, "eQSL Inbox")
         body = response.text or ""
         expected = self._reported_count(body)
 

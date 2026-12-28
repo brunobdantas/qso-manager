@@ -15,7 +15,7 @@ from html.parser import HTMLParser
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlparse
 
-from .cloud_logs import ADIFParser, CloudLogAdapter, CloudProviderError, record_to_adif
+from .cloud_logs import ADIFParser, CloudLogAdapter, CloudProviderError, ensure_success, record_to_adif
 from ..core.version import __version__
 import logging
 
@@ -118,7 +118,7 @@ class EQSLCloudAdapter(CloudLogAdapter):
             params=params,
             headers={"User-Agent": self.USER_AGENT},
         )
-        response.raise_for_status()
+        ensure_success(response, "eQSL")
         body = html.unescape(response.text)
         expected = self._reported_count(body)
 
@@ -200,7 +200,7 @@ class EQSLCloudAdapter(CloudLogAdapter):
 
     def test_connection(self) -> Dict[str, Any]:
         response = self.client.get(urljoin(self.base_url, "DisplayLastUploadDate.cfm"), params=self._params())
-        response.raise_for_status()
+        ensure_success(response, "eQSL")
         body = re.sub(r"<[^>]+>", " ", html.unescape(response.text))
         if "invalid" in body.lower() and "password" in body.lower():
             raise CloudProviderError("eQSL rejected the credentials")
@@ -215,7 +215,7 @@ class EQSLCloudAdapter(CloudLogAdapter):
         if qth:
             payload_record["APP_EQSL_QTH_NICKNAME"] = qth
         response = self.client.post(urljoin(self.base_url, "ImportADIF.cfm"), data={"ADIFData": record_to_adif(payload_record)})
-        response.raise_for_status()
+        ensure_success(response, "eQSL")
         body = re.sub(r"<[^>]+>", " ", html.unescape(response.text))
         clean = re.sub(r"\s+", " ", body).strip()
         if "0 out of" in clean.lower() or "error" in clean.lower():

@@ -31,13 +31,8 @@ def _setup_logging() -> Path:
     log_dir = root / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     path = log_dir / "startup.log"
-    logging.basicConfig(
-        filename=path,
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(message)s",
-        encoding="utf-8",
-        force=True,
-    )
+    from app.core.log_privacy import configure_file_logging
+    configure_file_logging(path)
     logging.info("=== QSO Manager launcher starting ===")
     logging.info("frozen=%s executable=%s cwd=%s", getattr(sys, "frozen", False), sys.executable, os.getcwd())
     return path
