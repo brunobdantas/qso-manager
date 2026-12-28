@@ -10,19 +10,20 @@ const covered = () =>
 
 // Keyboard behavior shared by drawers and dialogs: Esc closes, Tab stays
 // inside, and focus goes back to where it was. Spread the result on the
-// element that holds the dialog.
-export function useDialog(onClose, { locked = false } = {}) {
+// element that holds the dialog. `suspended` hands the keys to a dialog this
+// one opened on top of itself.
+export function useDialog(onClose, { locked = false, suspended = false } = {}) {
   const ref = useRef(null)
-  const state = useRef({ onClose, locked })
+  const state = useRef({ onClose, locked, suspended })
   useEffect(() => {
-    state.current = { onClose, locked }
+    state.current = { onClose, locked, suspended }
   })
   useEffect(() => {
     const previous = document.activeElement
     ref.current?.focus()
     function onKey(event) {
       const box = ref.current
-      if (!box || covered()) return
+      if (!box || state.current.suspended || covered()) return
       if (event.key === 'Escape') {
         if (!state.current.locked) state.current.onClose()
         return

@@ -662,6 +662,32 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "KeepIssuesRequest": {
+        "properties": {
+          "cause": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Cause",
+            "type": "string"
+          },
+          "expected": {
+            "minimum": 1.0,
+            "title": "Expected",
+            "type": "integer"
+          },
+          "logical_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10000,
+            "title": "Logical Ids",
+            "type": "array"
+          }
+        },
+        "required": ["expected"],
+        "title": "KeepIssuesRequest",
+        "type": "object"
+      },
       "LocalADIFRequest": {
         "properties": {
           "content": {
@@ -4284,6 +4310,16 @@
               "title": "Q",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "cause",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Cause",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4307,6 +4343,99 @@
           }
         },
         "summary": "Issues",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/issues/keep": {
+      "post": {
+        "description": "Local decision: no logbook is changed.",
+        "operationId": "keep_issues_api_product_issues_keep_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeepIssuesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Keep Issues",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/issues/kept": {
+      "get": {
+        "operationId": "kept_issues_api_product_issues_kept_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Kept Issues",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/issues/kept/{batch}/undo": {
+      "post": {
+        "operationId": "undo_kept_issues_api_product_issues_kept__batch__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch",
+            "required": true,
+            "schema": {
+              "title": "Batch",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo Kept Issues",
         "tags": ["product"]
       }
     },

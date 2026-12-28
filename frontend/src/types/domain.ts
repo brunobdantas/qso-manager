@@ -55,8 +55,15 @@ export interface IssuesResponse {
     differences?: number
     duplicates?: number
     informational?: number
+    kept?: number
     qsl?: number
   }
+  groups?: {
+    cause: string
+    total: number
+    providers: string[]
+    calls: string[]
+  }[]
   items: Issue[]
   truncated?: boolean
 }

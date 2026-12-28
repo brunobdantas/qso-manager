@@ -5,11 +5,11 @@ import { fmt } from '../lib/format.ts'
 import { confirmAction } from '../lib/confirm.ts'
 import { useDialog } from '../lib/useDialog.js'
 
-export function BulkActionDialog({ ids, workspace, onClose, onDone }) {
-  const [action, setAction] = useState('PUBLISH'),
-    [target, setTarget] = useState('WRL')
-  const [field, setField] = useState('COMMENT'),
-    [value, setValue] = useState('')
+export function BulkActionDialog({ ids, workspace, initial, onClose, onDone }) {
+  const [action, setAction] = useState(initial?.action || 'PUBLISH'),
+    [target, setTarget] = useState(initial?.target || 'WRL')
+  const [field, setField] = useState(initial?.field || 'COMMENT'),
+    [value, setValue] = useState(initial?.value || '')
   const [plan, setPlan] = useState(null),
     [job, setJob] = useState(null),
     [busy, setBusy] = useState(false),

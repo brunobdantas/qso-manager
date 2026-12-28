@@ -27,6 +27,20 @@ const boot = {
   dashboard: { summary: { reference_qsos: 12480, multi_source: 11002 } },
   issues: {
     total: 3,
+    groups: [
+      {
+        cause: 'presence',
+        total: 2,
+        providers: ['CLUBLOG'],
+        calls: ['ZL2ABC'],
+      },
+      {
+        cause: 'location:WRL',
+        total: 1,
+        providers: ['WRL'],
+        calls: ['EA8XYZ'],
+      },
+    ],
     counts: { missing: 2, differences: 1, duplicates: 0, qsl: 8912 },
     items: [
       {
@@ -109,13 +123,17 @@ describe('Painel', () => {
     expect(within(kpis).getByText('12.480')).toBeVisible()
     expect(within(kpis).getByText('8.912')).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: /ZL2ABC/ }))
-    expect(navigate).toHaveBeenCalledWith('inbox')
+    expect(window.location.hash).toBe('#/inbox/presence')
+    expect(screen.getByText('Grid ou estado diferente só no WRL')).toBeVisible()
   })
 
   it('shows source states and an empty queue when everything is in order', () => {
     render(
       <Overview
-        boot={{ ...boot, issues: { total: 0, counts: {}, items: [] } }}
+        boot={{
+          ...boot,
+          issues: { total: 0, counts: {}, items: [], groups: [] },
+        }}
         navigate={vi.fn()}
         syncAll={vi.fn()}
       />,

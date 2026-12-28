@@ -3063,3 +3063,130 @@ select {
 .u-anchor {
   scroll-margin-top: 80px;
 }
+/* Conciliação por motivo */
+.u-causes button b {
+  min-width: 52px;
+  text-align: right;
+  font-size: 16px;
+}
+.u-causes strong {
+  font-weight: 600;
+}
+.u-rec-toolbar > p {
+  flex: 1;
+  margin: 0;
+}
+.u-rec-cause {
+  margin: 0 0 14px;
+}
+.u-master-table td.differs {
+  color: var(--warn-text);
+}
+.u-kept {
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius, 12px);
+  background: var(--surface);
+}
+.u-kept summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.u-kept ul,
+.u-master-adjust {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+.u-kept li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.u-kept li span,
+.u-master-adjust li {
+  display: grid;
+  min-width: 0;
+}
+.u-kept small,
+.u-master-adjust small {
+  color: var(--muted);
+}
+.u-dash-count {
+  min-width: 56px;
+  text-align: right;
+}
+.u-dash-cause {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  font-size: 14px;
+}
+.u-dash-cause small {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Detalhe do QSO */
+.u-drawer-tools {
+  display: flex;
+  align-items: center;
+  align-self: start;
+  gap: 6px;
+}
+.u-drawer-tools > button:not(.u-btn) {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 20px;
+  cursor: pointer;
+}
+.u-drawer-tools > button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.u-qso {
+  display: grid;
+  gap: 12px;
+}
+.u-qso > section {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+.u-qso h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.u-qso p {
+  margin: 6px 0;
+  font-size: 14px;
+}
+.u-qso-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.u-master-table .u-logx-call {
+  min-height: 0;
+  padding: 0;
+}
+.u-drawer-tools .u-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+}

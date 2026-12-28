@@ -5,6 +5,7 @@ by the new mobile experience.  HRD local is intentionally excluded here.
 """
 from __future__ import annotations
 
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import threading
 from typing import Any, Dict, List, Optional
@@ -15,11 +16,15 @@ from ..adapters.online_providers import EQSLInboxAdapter, HRDLogCloudAdapter, Lo
 from ..adif.parser import ADIFParser
 from ..core.version import __version__
 from .advanced_analysis_service import AdvancedAnalysisService
+from .award_master_session import AwardMasterSession
 from .cloud_hub_fast_service import CloudHubService
 from .cloud_snapshot_store import CloudSnapshotStore
 from .credential_store import CredentialStore
 from .fast_adif_comparison_service import FastADIFComparisonService
+from .integrity_service import IntegrityStore
+from .qso_manager_activity import QSOManagerActivityStore
 from .qso_manager_workspace import QSOManagerWorkspace
+from .review_queue import ReviewDecisions, cause_of, changes_of, groups_of, queue_key, signature_of
 
 
 
