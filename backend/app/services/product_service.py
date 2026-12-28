@@ -15,6 +15,7 @@ from ..adapters.cloud_logs import CloudProviderError, records_to_adif
 from ..adif.parser import ADIFParser
 from ..core.version import __version__
 from .eqsl_qrz_sync_service import EqslQrzSyncService
+from .award_master_session import AwardMasterSession
 from .bootstrap_cache_service import BootstrapCache
 from .qso_manager_activity import QSOManagerActivityStore
 from .qso_manager_workspace import QSOManagerWorkspace
@@ -207,8 +208,30 @@ class ProductService(OnlineService):
             self.sync("EQSL_INBOX")
         return self._eqsl_qrz_service().plan()
 
+    _routine_eqsl_cache = None
+
+    def routine(self) -> Dict[str, Any]:
+        """What is left to do today, from the local snapshots."""
+        rows = [self.snapshots.summary(p) for p in ("QRZ", "EQSL_INBOX")]
+        key = [str(self.snapshots.root.resolve())] + [
+            (r.get("provider"), r.get("downloaded_at"), r.get("records", 0)) for r in rows
+        ]
+        cached = ProductService._routine_eqsl_cache
+        if cached is None or cached[0] != key:
+            ready = all(r.get("records", 0) > 0 for r in rows)
+            summary = self.eqsl_qrz_plan()["summary"] if ready else {}
+            counts = {name: int(summary.get(name) or 0) for name in ("safe_updates", "review")}
+            cached = (key, {"ready": ready, **counts})
+            ProductService._routine_eqsl_cache = cached
+        return {
+            "eqsl_qrz": dict(cached[1]),
+            "master": AwardMasterSession(self.snapshots).state(),
+        }
+
     def eqsl_qrz_ignore(self, pair_ids: List[str], ignored: bool = True) -> Dict[str, Any]:
-        return self._eqsl_qrz_service().set_ignored(pair_ids, ignored)
+        result = self._eqsl_qrz_service().set_ignored(pair_ids, ignored)
+        ProductService._routine_eqsl_cache = None
+        return result
 
     def eqsl_qrz_apply(
         self,

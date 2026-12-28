@@ -5,10 +5,23 @@ import { dt, fmt, short, sourceCountLabel } from '../lib/format.ts'
 import { VERSION } from '../lib/version.js'
 import { AdvancedCompare } from './tools/AdvancedCompare.jsx'
 import { AwardMaster } from './tools/AwardMaster.jsx'
+import { routeParams } from '../lib/route.ts'
 import { confirmAction } from '../lib/confirm.ts'
 
+const TABS = [
+  ['compare', 'Comparar ADIF'],
+  ['award', 'Master para awards'],
+  ['backup', 'Importar & exportar'],
+  ['activity', 'Atividade'],
+  ['security', 'Segurança & diagnóstico'],
+]
+
 export function ToolsPage({ workspace, status, setGlobalMessage }) {
-  const [tab, setTab] = useState('compare'),
+  const [tab, setTab] = useState(() =>
+      TABS.some(([id]) => id === routeParams()[0])
+        ? routeParams()[0]
+        : 'compare',
+    ),
     [activity, setActivity] = useState([]),
     [diagnostics, setDiagnostics] = useState(null),
     [busy, setBusy] = useState(false)
@@ -97,13 +110,6 @@ export function ToolsPage({ workspace, status, setGlobalMessage }) {
       'application/json;charset=utf-8',
     )
   }
-  const tabs = [
-    ['compare', 'Comparar ADIF'],
-    ['award', 'Master para awards'],
-    ['backup', 'Importar & exportar'],
-    ['activity', 'Atividade'],
-    ['security', 'Segurança & diagnóstico'],
-  ]
   return (
     <>
       <PageHead
@@ -112,7 +118,7 @@ export function ToolsPage({ workspace, status, setGlobalMessage }) {
         subtitle="O fluxo principal fica limpo. Auditoria, exportações e diagnóstico continuam acessíveis sem espalhar a navegação."
       />
       <div className="u-tool-tabs">
-        {tabs.map((x) => (
+        {TABS.map((x) => (
           <button
             key={x[0]}
             className={tab === x[0] ? 'active' : ''}

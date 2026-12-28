@@ -48,6 +48,15 @@
 
 # Changelog
 
+## [2.2.0] - 2026-12-28
+
+### Painel com a rotina do dia
+
+- Três passos no Painel: atualizar as fontes, levar o eQSL para o QRZ e gerar o Master. "Fazer os passos restantes" para na revisão do eQSL, que continua pedindo confirmação antes de gravar.
+- Master e auditoria baixados juntos. A montagem é feita uma vez por conjunto de fontes e reaproveitada até algum log mudar.
+- O Painel avisa quando as fontes mudaram depois do último Master.
+- Ferramentas mostra os QSOs que ficaram fora do Master e os ajustes feitos, com motivo, busca e filtros.
+
 ## [2.1.0] - 2026-12-28
 
 ### Novo eQSL → QRZ

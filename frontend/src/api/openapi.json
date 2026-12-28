@@ -2065,7 +2065,7 @@
   "info": {
     "description": "Local-first QSO management, ADIF reconciliation, QSL evidence and audited logbook synchronization",
     "title": "PU2BRU QSO Manager API",
-    "version": "2.1.0"
+    "version": "2.2.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3901,6 +3901,113 @@
         "tags": ["product"]
       }
     },
+    "/api/product/award-master/snapshot/items": {
+      "get": {
+        "operationId": "award_master_snapshot_items_api_product_award_master_snapshot_items_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "excluded",
+              "pattern": "^(excluded|conflicts)$",
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 40,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "band",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 12,
+              "title": "Band",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 20,
+              "title": "Mode",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 20,
+              "title": "Reason",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Award Master Snapshot Items",
+        "tags": ["product"]
+      }
+    },
     "/api/product/award-master/snapshot/preview": {
       "post": {
         "operationId": "award_master_snapshot_preview_api_product_award_master_snapshot_preview_post",
@@ -4732,6 +4839,24 @@
           }
         },
         "summary": "Eqsl Qrz Plan",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/routine": {
+      "get": {
+        "description": "Pending work of the daily routine. Reads local snapshots only.",
+        "operationId": "routine_api_product_routine_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Routine",
         "tags": ["product"]
       }
     },
