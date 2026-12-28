@@ -48,10 +48,16 @@ def main() -> int:
         "strict_one_to_one",
         "CONTEST_ID",
         "LOTW_QSL_RCVD",
-        "fetch_exact",
+        "fetch_many",
+        "replace_block",
+        "expected_fields",
         "backup",
     ):
         require(marker.lower() in sync.lower(), f"safe eQSL -> QRZ marker missing: {marker}")
+    # Reads and writes go through blocks; the adapter still checks each QSO.
+    qrz_adapter = read("backend/app/adapters/qrz_cloud.py")
+    for marker in ("fetch_exact", "_check_expected", "_verify_replacement"):
+        require(marker in qrz_adapter, f"exact QRZ write marker missing: {marker}")
     require('"remote_delete": False' in sync, "eQSL -> QRZ must declare no remote delete")
 
     award_master = read("backend/app/services/award_master_service.py")

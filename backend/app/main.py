@@ -32,6 +32,7 @@ from .api import (
 upgrade_database(engine)
 
 from contextlib import asynccontextmanager
+from .services.eqsl_auto_service import EqslAutoRoutine
 from .services.integrity_monitor import IntegrityMonitor
 
 
@@ -39,6 +40,8 @@ from .services.integrity_monitor import IntegrityMonitor
 async def lifespan(_app: FastAPI):
     # The monitor is opt-in and never performs a remote write.
     IntegrityMonitor.start()
+    # Also opt-in. Once on, it writes the strict eQSL -> QRZ updates.
+    EqslAutoRoutine.start()
     yield
 
 

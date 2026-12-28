@@ -8,7 +8,12 @@ import httpx
 import pytest
 
 from app.adapters.cloud_logs import CloudProviderError
-from app.adapters.qrz_cloud import QRZAuthError, QRZCloudAdapter, QRZVerificationError
+from app.adapters.qrz_cloud import (
+    QRZAuthError,
+    QRZCloudAdapter,
+    QRZTransportError,
+    QRZVerificationError,
+)
 from app.services.cloud_snapshot_store import CloudSnapshotStore
 from app.services.credential_store import CredentialStore
 from app.services.eqsl_qrz_sync_service import EqslQrzSyncService
@@ -320,6 +325,7 @@ class FakeQRZAdapter:
     def __init__(self, records):
         self.records = {str(row["APP_QRZLOG_LOGID"]): deepcopy(row) for row in records}
         self.replace_order = []
+        self.blocks = []
         self.closed = False
 
     def _raw(self, record):
@@ -350,6 +356,32 @@ class FakeQRZAdapter:
             "after": deepcopy(after),
             "changes": dict(changes),
         }
+
+    def fetch_many(self, logids, delay=0.0):
+        out = {}
+        for logid in logids:
+            try:
+                out[logid] = self.fetch_exact(logid)
+            except (QRZAuthError, QRZTransportError):
+                raise
+            except CloudProviderError as exc:
+                out[logid] = exc
+        return out
+
+    def replace_block(self, items, protected_fields=(), delay=0.0):
+        self.blocks.append([str(row["logid"]) for row in items])
+        out = [None] * len(items)
+        for i, row in enumerate(items):
+            try:
+                out[i] = self.replace_exact_fields(
+                    row["logid"], row["changes"], protected_fields, row["expected_fields"]
+                )
+            except (QRZAuthError, QRZTransportError) as exc:
+                out[i] = exc
+                break
+            except CloudProviderError as exc:
+                out[i] = exc
+        return out
 
     def fetch_all(self):
         return {

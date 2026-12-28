@@ -13,13 +13,15 @@ real logs:
 - <= 120 seconds;
 - strict 1:1 relationship inside that candidate graph;
 - explicit eQSL receive date is mandatory;
-- ambiguous/card-collision cases are never auto-written.
+- ambiguous/card-collision cases are never auto-written: they go to a review
+  list (see eqsl_review) and are written only when the operator approves them.
 """
 from __future__ import annotations
 
 from collections import defaultdict
 from datetime import datetime, UTC
 from pathlib import Path
+import threading
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
@@ -30,9 +32,10 @@ from ..adapters.qrz_cloud import (
     QRZTransportError,
     QRZVerificationError,
 )
-from ..adif.parser import ADIFParser
+from ..adif.parser import ADIFParser, is_swl_record
 from .cloud_snapshot_store import CloudSnapshotStore
 from .credential_store import CredentialStore
+from .eqsl_review import EqslIgnoredStore, ReviewBuilder, pair_id
 from .qso_manager_workspace import QSOManagerWorkspace
 import logging
 
@@ -77,6 +80,13 @@ class EqslQrzSyncService:
     # After this many QSOs lose the QRZ "confirmed" status in one run, the
     # remaining confirmed QSOs are left untouched.
     MAX_CONFIRMATIONS_LOST = 3
+    READ_BLOCK = 50
+    # Writes sent before they are read back: the canary alone, then a short
+    # block, then full blocks. Any doubtful write goes back to one at a time.
+    WRITE_BLOCKS = (1, 3, 20)
+
+    # Two runs at the same time would write from the same stale plan.
+    _run_lock = threading.Lock()
 
     PROTECTED_FIELDS = (
         "CALL",
@@ -103,6 +113,7 @@ class EqslQrzSyncService:
         self.snapshots = snapshots or CloudSnapshotStore()
         self._adapter_factory = adapter_factory or (lambda creds: QRZCloudAdapter(creds))
         self._adif = ADIFParser()
+        self.ignored = EqslIgnoredStore(self.snapshots.root)
 
     @staticmethod
     def _text(value: Any) -> str:
@@ -268,7 +279,7 @@ class EqslQrzSyncService:
         else:
             kind = "ALREADY_ALIGNED"
 
-        return {
+        item = {
             "kind": kind,
             "qrz_index": qrz_index,
             "eqsl_index": evidence_index,
@@ -276,6 +287,7 @@ class EqslQrzSyncService:
             "call": self._call(qso),
             "qso_date": self._date(qso),
             "time_qrz": self._time_hhmm(qso),
+            "eqsl_date": self._date(evidence),
             "time_eqsl": self._time_hhmm(evidence),
             "delta_seconds": delta,
             "band": self._band(qso),
@@ -290,6 +302,8 @@ class EqslQrzSyncService:
             "qrz_status": self._text(qso.get("APP_QRZLOG_STATUS")).upper(),
             "evidence_duplicates_collapsed": int(evidence.get("_EQSL_DUPLICATE_COUNT") or 1),
         }
+        item["pair_id"] = pair_id(item)
+        return item
 
     def plan(self) -> Dict[str, Any]:
         qrz_payload = self.snapshots.load("QRZ")
@@ -302,7 +316,9 @@ class EqslQrzSyncService:
         if not eqsl_raw:
             raise CloudProviderError("Sincronize o eQSL Inbox antes de analisar eQSL → QRZ.")
 
-        normalized = self._normalize_eqsl(eqsl_raw)
+        # A listener's report is not a contact, so it can never confirm one.
+        swl_cards = [row for row in eqsl_raw if is_swl_record(row)]
+        normalized = self._normalize_eqsl(row for row in eqsl_raw if not is_swl_record(row))
         eqsl_rows = normalized["usable"]
         q_edges, e_edges = self._candidate_edges(qrz_rows, eqsl_rows, self.MAX_DELTA_SECONDS)
 
@@ -405,12 +421,23 @@ class EqslQrzSyncService:
         already.sort(key=lambda x: (x["qso_date"], x["time_qrz"], x["call"]))
         manual.sort(key=lambda x: (x["qso_date"], x["time_qrz"], x["call"]))
 
+        built = ReviewBuilder(self, self.REVIEW_DELTA_SECONDS).build(
+            qrz_rows,
+            eqsl_rows,
+            swl_cards,
+            {row["qrz_index"] for row in safe + already},
+            {row["eqsl_index"] for row in safe + already},
+        )
+        ignored = self.ignored.load()
+        review = [row for row in built["review"] if row["pair_id"] not in ignored]
+
         new_count = sum(1 for row in safe if row["kind"] == "NEW_CONFIRMATION")
         align_count = sum(1 for row in safe if row["kind"] == "ALIGN_DATE")
         return {
             "ready": True,
             "policy": {
                 "max_delta_seconds": self.MAX_DELTA_SECONDS,
+                "review_delta_seconds": self.REVIEW_DELTA_SECONDS,
                 "strict_one_to_one": True,
                 "same_call_date_band": True,
                 "mode_compatible": True,
@@ -433,6 +460,9 @@ class EqslQrzSyncService:
                 "already_aligned": len(already),
                 "collisions": len(collision_items),
                 "manual_review": len(manual),
+                "review": len(review),
+                "review_unique": sum(1 for row in review if row["confidence"] == "UNIQUE"),
+                "ignored": len(ignored),
                 "unmatched_evidence": len(unmatched_evidence),
                 "date_conflicts": len(normalized["date_conflicts"]),
                 "missing_explicit_date": len(normalized["missing_explicit_date"]),
@@ -441,6 +471,9 @@ class EqslQrzSyncService:
             "already_aligned": already,
             "collisions": collision_items,
             "manual_review": manual,
+            "review": review,
+            "ignored": [{"pair_id": key, **row} for key, row in ignored.items()],
+            "unmatched_groups": built["unmatched"],
             "unmatched_evidence": unmatched_evidence[:500],
             "date_conflicts": normalized["date_conflicts"][:200],
             "missing_explicit_date": normalized["missing_explicit_date"][:200],
@@ -542,9 +575,51 @@ class EqslQrzSyncService:
         }
         return self.snapshots.save("QRZ", merged, metadata)
 
-    def apply(self, confirm: bool = False, limit: int = 500) -> Dict[str, Any]:
+    def set_ignored(self, pair_ids: Iterable[str], ignored: bool = True) -> Dict[str, Any]:
+        """Hide review pairs for good, or bring them back. Nothing remote changes."""
+        ids = set(pair_ids)
+        if ignored:
+            changed = self.ignored.add(row for row in self.plan()["review"] if row["pair_id"] in ids)
+        else:
+            changed = self.ignored.remove(ids)
+        return {"ok": True, "changed": changed, "ignored": len(self.ignored.load())}
+
+    @staticmethod
+    def _approved(plan: Dict[str, Any], pair_ids: Iterable[str]) -> List[Dict[str, Any]]:
+        """The exact pairs the operator approved, as they are in today's plan."""
+        known = {row["pair_id"]: row for row in [*plan["candidates"], *plan["review"]]}
+        ids = list(dict.fromkeys(pair_ids))
+        missing = [key for key in ids if key not in known]
+        if missing:
+            raise CloudProviderError(
+                f"{len(missing)} item(ns) aprovado(s) não está(ão) mais na lista. "
+                "Analise de novo e confira antes de gravar."
+            )
+        rows = [known[key] for key in ids]
+        if len({row["logid"] for row in rows}) != len(rows) or len({row["eqsl_index"] for row in rows}) != len(rows):
+            raise CloudProviderError("Escolha só um par para cada QSO e para cada cartão.")
+        return rows
+
+    def apply(
+        self,
+        confirm: bool = False,
+        limit: int = 500,
+        pair_ids: Optional[Iterable[str]] = None,
+    ) -> Dict[str, Any]:
+        """Write the automatic updates or, with pair_ids, only the approved pairs."""
+        if not confirm:
+            return self._apply(False, limit, pair_ids)
+        if not self._run_lock.acquire(blocking=False):
+            raise CloudProviderError("Já existe uma atualização eQSL → QRZ em andamento.")
+        try:
+            return self._apply(True, limit, pair_ids)
+        finally:
+            self._run_lock.release()
+
+    def _apply(self, confirm: bool, limit: int, pair_ids: Optional[Iterable[str]]) -> Dict[str, Any]:
         plan = self.plan()
-        candidates = list(plan["candidates"])
+        candidates = list(plan["candidates"]) if pair_ids is None else self._approved(plan, pair_ids)
+        pending = len(candidates)
         limit = max(1, min(int(limit), self.MAX_APPLY))
         candidates = candidates[:limit]
 
@@ -593,39 +668,36 @@ class EqslQrzSyncService:
 
         try:
             # Full preflight before the first remote mutation.
-            for candidate in candidates:
+            for start in range(0, len(candidates), self.READ_BLOCK):
+                block = candidates[start:start + self.READ_BLOCK]
                 try:
-                    fetched = adapter.fetch_exact(candidate["logid"])
-                    live = fetched["record"]
-                    self._validate_identity(candidate, live)
-                    received, date = self._live_state(live)
-                    if received == "Y" and date == candidate["target_date"]:
-                        results.append({
-                            "call": candidate["call"],
-                            "logid": candidate["logid"],
-                            "status": "ALREADY_ALIGNED",
-                            "target_date": candidate["target_date"],
-                        })
-                        skipped += 1
-                    else:
-                        expected_received = candidate["current_received"]
-                        expected_date = candidate["current_date"]
-                        if received != expected_received or date != expected_date:
-                            raise CloudProviderError(
-                                f"{candidate['call']} LOGID {candidate['logid']} mudou desde o snapshot: "
-                                f"eQSL live={received or '(vazio)'}/{date or '(vazia)'}; "
-                                f"snapshot={expected_received or '(vazio)'}/{expected_date or '(vazia)'}"
-                            )
-                        preflight.append((candidate, fetched))
-                    guard.success()
+                    reads = adapter.fetch_many(
+                        [row["logid"] for row in block], delay=self.INTER_QSO_DELAY_SECONDS
+                    )
                 except CloudProviderError as exc:
-                    errors.append({**describe(candidate), "stage": "preflight", "error": str(exc)})
-                    stopped = guard.failure(exc)
-                    if stopped:
-                        # Nothing was written yet, so an unreachable or locked
-                        # logbook means no write is attempted at all.
-                        preflight = []
-                        break
+                    # Nothing was written yet, and reads were already retried:
+                    # an unreachable or locked logbook means no write at all.
+                    errors.extend({**describe(row), "stage": "preflight", "error": str(exc)} for row in block)
+                    stopped = guard.failure(exc) or "O QRZ parou de responder."
+                    preflight = []
+                    break
+                for candidate in block:
+                    fetched = reads[candidate["logid"]]
+                    try:
+                        if isinstance(fetched, CloudProviderError):
+                            raise fetched
+                        if self._needs_write(candidate, fetched["record"]):
+                            preflight.append((candidate, fetched))
+                        else:
+                            results.append({
+                                "call": candidate["call"],
+                                "logid": candidate["logid"],
+                                "status": "ALREADY_ALIGNED",
+                                "target_date": candidate["target_date"],
+                            })
+                            skipped += 1
+                    except CloudProviderError as exc:
+                        errors.append({**describe(candidate), "stage": "preflight", "error": str(exc)})
                 time.sleep(self.INTER_QSO_DELAY_SECONDS)
 
             if not preflight:
@@ -650,55 +722,68 @@ class EqslQrzSyncService:
             live_backup = self._live_backup(preflight)
             guard = _RunGuard()
 
-            # The first write is the canary. The adapter performs another
-            # exact FETCH and enforces our live precondition immediately before
-            # each INSERT/REPLACE.
-            for candidate, fetched in preflight:
-                live = fetched["record"]
-                confirmed = self._text(live.get("APP_QRZLOG_STATUS")).upper() == "C"
-                if confirmed and len(lost) >= self.MAX_CONFIRMATIONS_LOST:
-                    held.append(describe(candidate))
-                    continue
-                changes = {
-                    "EQSL_QSL_RCVD": "Y",
-                    "EQSL_QSLRDATE": candidate["target_date"],
-                }
-                try:
-                    result = adapter.replace_exact_fields(
-                        candidate["logid"],
-                        changes,
-                        protected_fields=self.PROTECTED_FIELDS,
-                        expected_fields=self._expected_live_fields(live),
-                    )
-                except CloudProviderError as exc:
-                    uncertain_write = uncertain_write or isinstance(exc, (QRZTransportError, QRZVerificationError))
-                    errors.append({**describe(candidate), "stage": "write", "error": str(exc)})
-                    stopped = guard.failure(exc)
-                    if stopped:
-                        break
-                    time.sleep(self.INTER_QSO_DELAY_SECONDS)
-                    continue
+            # Every block is read again right before its writes and read back
+            # right after them, with the same checks for each QSO.
+            queue, clean_blocks = list(preflight), 0
+            while queue and not stopped:
+                step = clean_blocks if guard.writes_verified else 0
+                size = self.WRITE_BLOCKS[min(step, len(self.WRITE_BLOCKS) - 1)]
+                block, queue, refused = self._next_block(queue, size, self.MAX_CONFIRMATIONS_LOST - len(lost))
+                held.extend(describe(candidate) for candidate, _fetched in refused)
+                if not block:
+                    break
+                outcomes = adapter.replace_block(
+                    [
+                        {
+                            "logid": candidate["logid"],
+                            "changes": {
+                                "EQSL_QSL_RCVD": "Y",
+                                "EQSL_QSLRDATE": candidate["target_date"],
+                            },
+                            "expected_fields": self._expected_live_fields(fetched["record"]),
+                        }
+                        for candidate, fetched in block
+                    ],
+                    protected_fields=self.PROTECTED_FIELDS,
+                    delay=self.INTER_QSO_DELAY_SECONDS,
+                )
+                clean_blocks += 1
+                not_attempted = []
+                for (candidate, fetched), result in zip(block, outcomes, strict=True):
+                    if result is None:
+                        not_attempted.append((candidate, fetched))
+                        continue
+                    if isinstance(result, CloudProviderError):
+                        if isinstance(result, (QRZTransportError, QRZVerificationError)):
+                            uncertain_write = True
+                            clean_blocks = 0
+                        errors.append({**describe(candidate), "stage": "write", "error": str(result)})
+                        # The rest of the block was already sent: record it all.
+                        stopped = guard.failure(result) or stopped
+                        continue
 
-                canary = guard.writes_verified == 0
-                guard.success(wrote=True)
-                after = dict(result["after"])
-                verified_after.append({
-                    "logid_before": result["logid_before"],
-                    "logid_after": result["logid_after"],
-                    "after": after,
-                })
-                if QRZCloudAdapter.confirmation_lost(live, after):
-                    lost.append({**describe(candidate), "logid": result["logid_after"]})
-                results.append({
-                    "call": candidate["call"],
-                    "logid_before": result["logid_before"],
-                    "logid_after": result["logid_after"],
-                    "status": "UPDATED",
-                    "kind": candidate["kind"],
-                    "target_date": candidate["target_date"],
-                    "canary": canary,
-                    "was_confirmed": confirmed,
-                })
+                    live = fetched["record"]
+                    canary = guard.writes_verified == 0
+                    guard.success(wrote=True)
+                    after = dict(result["after"])
+                    verified_after.append({
+                        "logid_before": result["logid_before"],
+                        "logid_after": result["logid_after"],
+                        "after": after,
+                    })
+                    if QRZCloudAdapter.confirmation_lost(live, after):
+                        lost.append({**describe(candidate), "logid": result["logid_after"]})
+                    results.append({
+                        "call": candidate["call"],
+                        "logid_before": result["logid_before"],
+                        "logid_after": result["logid_after"],
+                        "status": "UPDATED",
+                        "kind": candidate["kind"],
+                        "target_date": candidate["target_date"],
+                        "canary": canary,
+                        "was_confirmed": self._confirmed(live),
+                    })
+                queue = not_attempted + queue
                 time.sleep(self.INTER_QSO_DELAY_SECONDS)
 
             # Prefer a complete remote refresh. If QRZ is temporarily unable to
@@ -742,9 +827,47 @@ class EqslQrzSyncService:
             "backup": str(local_backup) if local_backup else None,
             "live_backup": str(live_backup) if live_backup else None,
             "full_resync": full_resync,
+            "block_reads": getattr(adapter, "block_reads", None),
             "resync_error": resync_error,
-            "remaining_hint": max(0, int(plan["summary"]["safe_updates"]) - len(verified_after) - skipped),
+            "remaining_hint": max(0, pending - len(verified_after) - skipped),
         }
+
+    @classmethod
+    def _confirmed(cls, record: Dict[str, Any]) -> bool:
+        return cls._text(record.get("APP_QRZLOG_STATUS")).upper() == "C"
+
+    def _next_block(self, queue, size: int, confirmed_left: int):
+        """Take the next writes, never risking more confirmed QSOs than the limit.
+
+        Returns the block, what stays in the queue, and the confirmed QSOs
+        that are left alone because the limit was already reached.
+        """
+        block, rest, refused = [], [], []
+        for row in queue:
+            confirmed = self._confirmed(row[1]["record"])
+            if confirmed and confirmed_left <= 0:
+                (rest if any(self._confirmed(b[1]["record"]) for b in block) else refused).append(row)
+            elif len(block) < size:
+                block.append(row)
+                confirmed_left -= int(confirmed)
+            else:
+                rest.append(row)
+        return block, rest, refused
+
+    def _needs_write(self, candidate: Dict[str, Any], live: Dict[str, Any]) -> bool:
+        """False when QRZ already has this card; raises when the QSO changed."""
+        self._validate_identity(candidate, live)
+        received, date = self._live_state(live)
+        if received == "Y" and date == candidate["target_date"]:
+            return False
+        expected = (candidate["current_received"], candidate["current_date"])
+        if (received, date) != expected:
+            raise CloudProviderError(
+                f"{candidate['call']} LOGID {candidate['logid']} mudou desde o snapshot: "
+                f"eQSL live={received or '(vazio)'}/{date or '(vazia)'}; "
+                f"snapshot={expected[0] or '(vazio)'}/{expected[1] or '(vazia)'}"
+            )
+        return True
 
     def _confirmations_lost(
         self,
