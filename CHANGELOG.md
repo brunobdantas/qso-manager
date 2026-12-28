@@ -48,6 +48,16 @@
 
 # Changelog
 
+## [2.0.5] - 2026-12-28
+
+### Master ADIF para o UltimateAAC
+
+- Nos QSOs sem confirmação no LoTW, o estado e o condado são omitidos quando não cabem no grid. Eles vêm do endereço da estação no QRZ, e o grid é o que ela transmitiu.
+- Nos Estados Unidos, uma zona CQ do QRZ ou do Club Log que não existe no estado ou no grid é trocada pela correta, ou omitida quando o grid cobre mais de uma.
+- O grid AA00, que o QRZ usa quando a estação não informou a localização, é omitido.
+- "PR" não é mais enviado como estado em estações de Porto Rico com indicativo do continente.
+- Toda omissão ou troca aparece na auditoria em CSV.
+
 ## [2.0.4] - 2026-12-28
 
 ### Master ADIF para o UltimateAAC

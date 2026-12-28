@@ -1,7 +1,10 @@
+import re
+
 import pytest
 
 from app.services.award_master_service import AwardMasterError, AwardMasterService, US_STATES
 from app.services.cloud_snapshot_store import CloudSnapshotStore
+from app.services.us_grid_states import STATES_BY_GRID4
 
 
 def adif_record(**fields):
@@ -966,3 +969,62 @@ def test_clublog_zone_loses_to_the_zone_lotw_confirms_for_the_grid():
     assert sources["KK9AWA"] == sources["W9XYZ"] == "QRZ"
     assert sources["K9EMPTY"] == "LOTW_GEO_CONSENSUS"
     assert sources["K9WRONG"] == "CLUBLOG"
+
+
+def master_fields(result):
+    rows = {}
+    for block in result["content"].split("<EOH>")[-1].split("<EOR>")[:-1]:
+        row = dict(re.findall(r"<([A-Z_]+):\d+>([^\n<]*)", block))
+        rows[row["CALL"]] = row
+    return rows
+
+
+def test_unconfirmed_state_that_does_not_fit_the_grid_is_omitted():
+    qrz = adif(
+        # Operating away from home: IL address, Kansas grid.
+        zone_qso("K9IO", DXCC="291", GRIDSQUARE="EM19", STATE="IL", CNTY="IL,Lake", CQZ="5"),
+        # The county fits the grid, so only the state goes.
+        zone_qso("K4JCY", DXCC="291", GRIDSQUARE="EL97SO", STATE="VA", CNTY="FL,Indian River", CQZ="5"),
+        # The grid spans zones 4 and 5: the wrong zone is omitted, not guessed.
+        zone_qso("NT6X", DXCC="291", GRIDSQUARE="EM74", STATE="CA", CQZ="3"),
+        zone_qso("N3VLF", DXCC="291", GRIDSQUARE="EM72GO", STATE="AL", CNTY="AL,Lee", CQZ="5"),
+        zone_qso("KA1MXL", DXCC="291", GRIDSQUARE="FN41HS", STATE="RI", CNTY="RI,Kent", CQZ="5"),
+        zone_qso("W9NOGRID", DXCC="291", STATE="WI", CQZ="4"),
+        zone_qso("AH6FX", DXCC="110", GRIDSQUARE="BL01XK", STATE="VA", CQZ="31"),
+        zone_qso("N7BPT", DXCC="202", GRIDSQUARE="FK68", STATE="PR", CNTY="PR,Moca", CQZ="8"),
+        zone_qso("KP4AA", DXCC="202", GRIDSQUARE="FK68", STATE="PR", CQZ="8"),
+        zone_qso("ZV8PA", DXCC="108", GRIDSQUARE="AA00aa", CQZ="11"),
+    )
+    lotw = adif(zone_qso("KA1MXL", DXCC="291", QSL_RCVD="N"))
+
+    result = AwardMasterService().certified_export(qrz, lotw)
+    rows = master_fields(result)
+
+    assert "STATE" not in rows["K9IO"] and "CNTY" not in rows["K9IO"]
+    assert rows["K9IO"]["CQZ"] == "4" and rows["K9IO"]["APP_QSOMGR_CQZ_SOURCE"] == "GRID"
+    assert "STATE" not in rows["K4JCY"] and rows["K4JCY"]["CNTY"] == "FL,Indian River"
+    assert "STATE" not in rows["NT6X"] and "CQZ" not in rows["NT6X"]
+    assert rows["N3VLF"]["STATE"] == "AL" and rows["N3VLF"]["CQZ"] == "4"
+    assert rows["KA1MXL"]["STATE"] == "RI" and rows["KA1MXL"]["CQZ"] == "5"
+    assert rows["W9NOGRID"]["STATE"] == "WI"
+    assert "STATE" not in rows["AH6FX"]
+    assert "STATE" not in rows["N7BPT"] and rows["N7BPT"]["CNTY"] == "PR,Moca"
+    assert rows["KP4AA"]["STATE"] == "PR"
+    assert "GRIDSQUARE" not in rows["ZV8PA"]
+    assert "K9IO" in AwardMasterService().audit_csv(result)
+
+
+def test_state_confirmed_by_lotw_is_kept_even_outside_the_grid():
+    qso = zone_qso("K1SFA", DXCC="291", GRIDSQUARE="FN31LL", STATE="MA", CNTY="MA,Berkshire", CQZ="5", QSL_RCVD="Y")
+
+    rows = master_fields(AwardMasterService().build(adif(qso), adif(qso)))
+
+    assert rows["K1SFA"]["STATE"] == "MA" and rows["K1SFA"]["CNTY"] == "MA,Berkshire"
+
+
+def test_grid_table_covers_every_state():
+    states = set().union(*STATES_BY_GRID4.values())
+
+    assert states == US_STATES | {"DC"}
+    assert STATES_BY_GRID4["FN41"] == {"CT", "MA", "NY", "RI"}
+    assert STATES_BY_GRID4["DM79"] == {"CO"}
