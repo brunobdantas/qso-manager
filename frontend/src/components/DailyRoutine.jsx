@@ -49,13 +49,19 @@ export function eqslStep(eqsl) {
   if (!eqsl.ready)
     return { done: false, blocked: true, text: 'Falta ler o QRZ ou o eQSL.' }
   const n = eqsl.safe_updates
-  if (!n) return { done: true, text: 'Nenhuma confirmação nova para gravar.' }
+  // Pairs waiting for approval are optional: they do not hold the routine.
+  const review = eqsl.review ? ` ${fmt(eqsl.review)} para aprovar.` : ''
+  if (!n)
+    return {
+      done: true,
+      text: 'Nenhuma confirmação nova para gravar.' + review,
+    }
   return {
     done: false,
     text:
-      n === 1
+      (n === 1
         ? '1 confirmação pronta para gravar.'
-        : `${fmt(n)} confirmações prontas para gravar.`,
+        : `${fmt(n)} confirmações prontas para gravar.`) + review,
   }
 }
 
@@ -111,7 +117,11 @@ export function DailyRoutine({ status, syncAll, busy }) {
       mounted.current = false
     }
   }, [])
-  const routine = useQuery({ queryKey: ['routine'], queryFn: loadRoutine })
+  const routine = useQuery({
+    queryKey: ['routine'],
+    queryFn: loadRoutine,
+    refetchOnMount: 'always',
+  })
   const sources = sourcesStep(status?.providers)
   const eqsl = eqslStep(routine.data?.eqsl_qrz)
   const master = masterStep(routine.data?.master)

@@ -60,7 +60,7 @@ def test_routine_reports_when_the_last_master_is_outdated(tmp_path):
     service = ProductService(credentials=CredentialStore(root=tmp_path), snapshots=store)
     first = service.routine()
     assert first["master"] == {"ready": True, "up_to_date": False, "last_export": None}
-    assert first["eqsl_qrz"] == {"ready": False, "safe_updates": 0}
+    assert first["eqsl_qrz"] == {"ready": False, "safe_updates": 0, "review": 0}
 
     AwardMasterSession(store).certified_export()
     after = service.routine()["master"]
@@ -77,7 +77,7 @@ def test_routine_counts_pending_eqsl_updates(tmp_path):
     store.save("EQSL_INBOX", [_qso("K1ABC", EQSL_QSL_RCVD="Y", EQSL_QSLRDATE="2026-11-12")])
     service = ProductService(credentials=CredentialStore(root=tmp_path), snapshots=store)
     assert service.routine()["eqsl_qrz"] == {
-        "ready": True, "safe_updates": service.eqsl_qrz_plan()["summary"]["safe_updates"],
+        "ready": True, "safe_updates": service.eqsl_qrz_plan()["summary"]["safe_updates"], "review": 0,
     }
     assert service.routine()["eqsl_qrz"]["safe_updates"] == 1
 
@@ -88,3 +88,25 @@ def test_a_blocked_master_is_not_remembered_as_exported(tmp_path, monkeypatch):
     with pytest.raises(AwardMasterError):
         session.certified_export()
     assert session.last_export() is None
+
+
+def test_routine_counts_again_after_a_pair_is_ignored(tmp_path, monkeypatch):
+    service = ProductService(tmp_path)
+    calls = []
+
+    def fake_plan(self, refresh=False):
+        calls.append(1)
+        return {"summary": {"safe_updates": 0, "review": 3 - len(calls)}}
+
+    class Ignoring:
+        def set_ignored(self, pair_ids, ignored):
+            return {"changed": len(pair_ids)}
+
+    monkeypatch.setattr(ProductService, "eqsl_qrz_plan", fake_plan)
+    monkeypatch.setattr(ProductService, "_eqsl_qrz_service", lambda self: Ignoring())
+    monkeypatch.setattr(ProductService, "_routine_eqsl_cache", None)
+    monkeypatch.setattr(service.snapshots, "summary", lambda p: {"provider": p, "records": 1})
+    assert service.routine()["eqsl_qrz"]["review"] == 2
+    assert service.routine()["eqsl_qrz"]["review"] == 2
+    service.eqsl_qrz_ignore(["a"])
+    assert service.routine()["eqsl_qrz"]["review"] == 1

@@ -84,6 +84,10 @@ describe('routine steps', () => {
       '22 confirmações prontas para gravar.',
     )
     expect(eqslStep({ ready: true, safe_updates: 0 }).done).toBe(true)
+    expect(eqslStep({ ready: true, safe_updates: 0, review: 103 })).toEqual({
+      done: true,
+      text: 'Nenhuma confirmação nova para gravar. 103 para aprovar.',
+    })
     expect(eqslStep({ ready: false, safe_updates: 0 }).done).toBe(false)
     expect(masterStep({ ready: false }).blocked).toBe(true)
     expect(masterStep(state(0, true).master).done).toBe(true)

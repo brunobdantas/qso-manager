@@ -301,6 +301,7 @@ export default function App900() {
             {page === 'overview' && (
               <Overview
                 boot={boot}
+                indexing={indexing}
                 navigate={nav}
                 syncAll={syncAll}
                 busy={busy}
