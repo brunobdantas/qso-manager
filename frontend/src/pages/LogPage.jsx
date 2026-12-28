@@ -6,11 +6,13 @@ import { BulkActionDialog } from '../components/BulkActionDialog.jsx'
 import { QsoDrawer } from '../components/QsoDrawer.jsx'
 import { Button, Empty, Notice } from '../components/ui.jsx'
 import { api, downloadBlob } from '../lib/api.ts'
-import { fmt, short } from '../lib/format.ts'
+import { cls, fmt, short } from '../lib/format.ts'
 import { SkeletonRows } from '../components/Skeleton.tsx'
 
 const PAGE_SIZE = 200
-const ROW_HEIGHT = 52
+const ROW_HEIGHT = { comfortable: 52, compact: 34 }
+const STATE_KEY = 'qso-manager.log'
+const DENSITY_KEY = 'qso-manager.log-density'
 
 export const VIEWS = [
   ['all', 'Todos', {}],
@@ -39,6 +41,34 @@ export function logQuery(filters, view, page) {
   return p.toString()
 }
 
+// Filters survive a visit to another area, but not closing the app: a filter
+// forgotten from yesterday would look like missing QSOs.
+function savedState() {
+  try {
+    return JSON.parse(sessionStorage.getItem(STATE_KEY)) || {}
+  } catch {
+    return {}
+  }
+}
+
+function savedDensity() {
+  try {
+    return localStorage.getItem(DENSITY_KEY) === 'compact'
+      ? 'compact'
+      : 'comfortable'
+  } catch {
+    return 'comfortable'
+  }
+}
+
+function store(storage, key, value) {
+  try {
+    storage().setItem(key, value)
+  } catch {
+    // Private mode or blocked storage: the choice just is not remembered.
+  }
+}
+
 function useDebounced(value, delay = 200) {
   const [debounced, setDebounced] = useState(value)
   React.useEffect(() => {
@@ -49,14 +79,24 @@ function useDebounced(value, delay = 200) {
 }
 
 export function LogPage({ workspace }) {
-  const [filters, setFilters] = useState(EMPTY_FILTERS)
-  const [view, setView] = useState('all')
+  const [filters, setFilters] = useState(() => ({
+    ...EMPTY_FILTERS,
+    ...savedState().filters,
+  }))
+  const [view, setView] = useState(() => savedState().view || 'all')
+  const [density, setDensity] = useState(savedDensity)
+  const rowHeight = ROW_HEIGHT[density]
   const [msg, setMsg] = useState('')
   const [detail, setDetail] = useState(null)
   const [selected, setSelected] = useState(() => new Set())
   const [bulkOpen, setBulkOpen] = useState(false)
   const debouncedFilters = useDebounced(filters)
   const scrollRef = useRef(null)
+  const filtered = view !== 'all' || Object.values(filters).some(Boolean)
+
+  React.useEffect(() => {
+    store(() => sessionStorage, STATE_KEY, JSON.stringify({ filters, view }))
+  }, [filters, view])
 
   const log = useInfiniteQuery({
     queryKey: ['log', debouncedFilters, view],
@@ -75,10 +115,13 @@ export function LogPage({ workspace }) {
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => rowHeight,
     overscan: 12,
     initialRect: { width: 1000, height: 640 },
   })
+  React.useEffect(() => {
+    virtualizer.measure?.()
+  }, [rowHeight, virtualizer])
   const items = virtualizer.getVirtualItems()
   const last = items.at(-1)
   React.useEffect(() => {
@@ -100,6 +143,15 @@ export function LogPage({ workspace }) {
       n.has(id) ? n.delete(id) : n.add(id)
       return n
     })
+  }
+  function clearFilters() {
+    setFilters(EMPTY_FILTERS)
+    setView('all')
+  }
+  function toggleDensity() {
+    const next = density === 'compact' ? 'comfortable' : 'compact'
+    setDensity(next)
+    store(() => localStorage, DENSITY_KEY, next)
   }
   async function selectAll() {
     try {
@@ -240,6 +292,18 @@ export function LogPage({ workspace }) {
             </option>
           ))}
         </select>
+        {filtered && (
+          <button className="u-link" onClick={clearFilters}>
+            Limpar filtros
+          </button>
+        )}
+        <button
+          className="u-link"
+          aria-pressed={density === 'compact'}
+          onClick={toggleDensity}
+        >
+          Linhas compactas
+        </button>
         {selected.size > 0 && (
           <span className="u-logx-selected">
             <b>{fmt(selected.size)}</b> selecionado(s)
@@ -250,7 +314,7 @@ export function LogPage({ workspace }) {
         )}
       </section>
 
-      <div className="u-logx-table" ref={scrollRef}>
+      <div className={cls('u-logx-table', density)} ref={scrollRef}>
         <table>
           <thead>
             <tr>
@@ -278,7 +342,7 @@ export function LogPage({ workspace }) {
                 <tr
                   key={row.logical_id}
                   className={isSelected ? 'selected' : ''}
-                  style={{ height: ROW_HEIGHT }}
+                  style={{ height: rowHeight }}
                 >
                   <td className="u-logx-check">
                     <input

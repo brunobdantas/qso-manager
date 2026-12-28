@@ -3,6 +3,7 @@ import { Badge, Button, Notice } from './ui.jsx'
 import { api } from '../lib/api.ts'
 import { fmt } from '../lib/format.ts'
 import { confirmAction } from '../lib/confirm.ts'
+import { useDialog } from '../lib/useDialog.js'
 
 export function BulkActionDialog({ ids, workspace, onClose, onDone }) {
   const [action, setAction] = useState('PUBLISH'),
@@ -15,6 +16,7 @@ export function BulkActionDialog({ ids, workspace, onClose, onDone }) {
     [message, setMessage] = useState(''),
     [deleteText, setDeleteText] = useState(''),
     [remoteOptions, setRemoteOptions] = useState(null)
+  const dialog = useDialog(onClose, { locked: busy })
   const labels = {
     PUBLISH: 'Adicionar ausentes',
     UPDATE: 'Editar registros',
@@ -148,13 +150,18 @@ export function BulkActionDialog({ ids, workspace, onClose, onDone }) {
   }
   return (
     <div className="u-modal-bg">
-      <div className="u-modal" style={{ maxWidth: 650 }}>
+      <div
+        className="u-modal"
+        style={{ maxWidth: 650 }}
+        aria-label="Gerenciar QSOs"
+        {...dialog}
+      >
         <div className="u-modal-title">
           <div>
             <small>OPERAÇÕES REMOTAS AUDITADAS</small>
             <h2>Gerenciar {fmt(ids.length)} QSO(s)</h2>
           </div>
-          <button disabled={busy} onClick={onClose}>
+          <button disabled={busy} onClick={onClose} aria-label="Fechar">
             ×
           </button>
         </div>

@@ -409,6 +409,10 @@ class IntegrityService:
                                     (qv.startswith(pv) or pv.startswith(qv))
                                 ):
                                     continue  # GF05 and GF05TG are the same base locator.
+                                if field.startswith("RST_"):
+                                    # Show the reports as each logbook wrote them.
+                                    qv = self.workspace._upper(qrz.get(field))
+                                    pv = self.workspace._upper(target.get(field))
                                 differences.append((field, qv, pv))
                         if differences:
                             counters[provider]["different"] += 1

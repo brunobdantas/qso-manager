@@ -4,12 +4,14 @@ import { api } from '../lib/api.ts'
 import { PROVIDER_FIELDS } from '../lib/constants.ts'
 import { fmt } from '../lib/format.ts'
 import { confirmAction } from '../lib/confirm.ts'
+import { useDialog } from '../lib/useDialog.js'
 
 export function ConnectionModal({ source, onClose, onChanged }) {
   const key = source.provider === 'EQSL_INBOX' ? 'EQSL' : source.provider
   const [values, setValues] = useState(source.credentials || {}),
     [busy, setBusy] = useState(false),
     [msg, setMsg] = useState('')
+  const dialog = useDialog(onClose, { locked: busy })
   async function save(test) {
     setBusy(true)
     setMsg('')
@@ -61,13 +63,15 @@ export function ConnectionModal({ source, onClose, onChanged }) {
       className="u-modal-bg"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="u-modal">
+      <div className="u-modal" aria-label="Conexão" {...dialog}>
         <div className="u-modal-title">
           <div>
             <small>CONEXÃO SEGURA</small>
             <h2>{source.label}</h2>
           </div>
-          <button onClick={onClose}>×</button>
+          <button onClick={onClose} aria-label="Fechar">
+            ×
+          </button>
         </div>
         {source.provider === 'EQSL_INBOX' && (
           <Notice>

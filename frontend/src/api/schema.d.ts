@@ -4257,6 +4257,9 @@ export interface operations {
     parameters: {
       query?: {
         limit?: number
+        offset?: number
+        kind?: string
+        q?: string
       }
       header?: never
       path?: never
@@ -4364,7 +4367,12 @@ export interface operations {
   }
   qsl_api_product_qsl_get: {
     parameters: {
-      query?: never
+      query?: {
+        limit?: number
+        offset?: number
+        service?: string
+        q?: string
+      }
       header?: never
       path?: never
       cookie?: never
@@ -4378,6 +4386,15 @@ export interface operations {
         }
         content: {
           'application/json': unknown
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
         }
       }
     }
