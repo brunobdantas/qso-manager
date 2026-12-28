@@ -23,6 +23,7 @@ from ..adapters.cloud_logs import records_to_adif
 from ..adif.parser import ADIFParser
 from ..core.version import __version__
 from .cloud_snapshot_store import CloudSnapshotStore
+from .us_grid_states import STATES_BY_GRID4, cq_zone_of_state
 
 
 US_STATES = {
@@ -91,6 +92,10 @@ ASCII_FALLBACKS = {
     "Ł": "L", "ł": "l", "Đ": "D", "đ": "d", "Þ": "Th", "þ": "th", "ı": "i",
     "–": "-", "—": "-", "‘": "'", "’": "'", "“": '"', "”": '"', "´": "'",
 }
+# QRZ.com fills AA00 when a station never set its location.
+PLACEHOLDER_GRIDS = ("AA00", "AA00AA")
+DXCC_USA, DXCC_ALASKA, DXCC_HAWAII, DXCC_PUERTO_RICO = "291", "6", "110", "202"
+PUERTO_RICO_CALL = re.compile(r"^[KNW]P[34]")
 GRID_PATTERNS = {
     4: re.compile(r"^[A-R]{2}[0-9]{2}$", re.IGNORECASE),
     6: re.compile(r"^[A-R]{2}[0-9]{2}[A-X]{2}$", re.IGNORECASE),
@@ -168,6 +173,7 @@ class AwardMasterService:
 
         self._apply_lotw_location_consensus(merged, lotw_consensus, conflicts)
         self._apply_clublog_cq_zone(merged, clublog_records, lotw_consensus, conflicts)
+        self._drop_location_outside_grid(merged, conflicts)
         for record in merged:
             self._finalize_record(record, conflicts)
         merged.sort(key=self._sort_key)
@@ -179,8 +185,13 @@ class AwardMasterService:
         master_metrics = self._metrics(merged)
         # QSOs left out on purpose are not coverage the master has to keep.
         excluded_keys = {self._exact_key(record) for record in excluded}
+        # Neither are QRZ states that contradict the grid.
+        counters = dict(self._sanitization)
+        qrz_located = [dict(record) for record in qrz_records]
+        self._drop_location_outside_grid(qrz_located, [])
+        self._sanitization = defaultdict(int, counters)
         regressions = self._coverage_regressions({
-            "QRZ": source_metrics["QRZ"],
+            "QRZ": self._metrics(qrz_located),
             "LOTW": self._metrics(r for r in lotw_records if self._exact_key(r) not in excluded_keys),
         }, master_metrics)
         blocking_regressions = [r for r in regressions if r.get("severity") == "critical"]
@@ -218,6 +229,7 @@ class AwardMasterService:
                 "same_call_grid4_history_may_normalize_precise_grid_zone": True,
                 "lotw_only_near_duplicate_requires_unique_reciprocal_match": True,
                 "unconfirmed_lotw_only_qsos_are_excluded": True,
+                "unconfirmed_us_state_must_fit_grid": True,
                 "zone_priority": "lotw, lotw_consensus (or qrz agreeing with it), clublog (CQZ), qrz",
             },
             "sources": {
@@ -470,7 +482,7 @@ class AwardMasterService:
     @staticmethod
     def _sanitize_grid(value: Any) -> str:
         grid = str(value or "").strip().upper()
-        if not grid:
+        if not grid or grid in PLACEHOLDER_GRIDS:
             return ""
         pattern = GRID_PATTERNS.get(len(grid))
         if pattern and pattern.fullmatch(grid):
@@ -1176,6 +1188,65 @@ class AwardMasterService:
                 self._sanitization["cqz_filled_by_clublog"] += 1
             record["CQZ"] = zone
             record["APP_QSOMGR_CQZ_SOURCE"] = "CLUBLOG"
+
+    def _drop_location_outside_grid(
+        self, records: Sequence[Dict[str, Any]], conflicts: List[Dict[str, Any]]
+    ) -> None:
+        """Omits a home-address state (and fixes its CQ zone) when the grid is elsewhere.
+
+        QRZ fills the state from the station's address, while the grid is what
+        the station sent on the air. LoTW-confirmed QSOs are never touched."""
+        for record in records:
+            if self._lotw_confirmed(record):
+                continue
+            dxcc = self._zone_value(record.get("DXCC"))
+            grid = self._text(record.get("GRIDSQUARE")).upper()
+            if dxcc == DXCC_USA:
+                states = STATES_BY_GRID4.get(grid[:4])
+            elif dxcc in {DXCC_ALASKA, DXCC_HAWAII}:
+                states = frozenset({"AK" if dxcc == DXCC_ALASKA else "HI"})
+            elif dxcc == DXCC_PUERTO_RICO and not PUERTO_RICO_CALL.match(self._text(record.get("CALL")).upper()):
+                states = frozenset()
+            else:
+                states = None
+            if states is None:
+                continue
+
+            for field in ("STATE", "CNTY"):
+                value = self._text(record.get(field))
+                state = value.split(",")[0].strip().upper()
+                if not state or state in states or (field == "CNTY" and dxcc == DXCC_PUERTO_RICO):
+                    continue
+                conflicts.append(self._record_conflict(
+                    record, field, value, "",
+                    f"Localização do endereço da estação não combina com o grid {grid or '(vazio)'} "
+                    "ou com o país do QSO; campo omitido.",
+                ))
+                del record[field]
+                self._sanitization[f"{field.lower()}_outside_grid_removed"] += 1
+
+            if dxcc != DXCC_USA:
+                continue
+            source = self._text(record.get("APP_QSOMGR_CQZ_SOURCE")).upper()
+            zone = self._zone_value(record.get("CQZ"))
+            if not zone or source not in {"QRZ", "CLUBLOG"}:
+                continue
+            state = self._text(record.get("STATE")).upper()
+            zones = {cq_zone_of_state(name) for name in ([state] if state else states)}
+            if zone in zones:
+                continue
+            expected = zones.pop() if len(zones) == 1 else ""
+            conflicts.append(self._record_conflict(
+                record, "CQZ", zone, expected,
+                f"Zona CQ não existe no grid {grid}; usada a do grid, ou omitida se ele cobre mais de uma.",
+            ))
+            self._sanitization["cqz_outside_grid_corrected"] += 1
+            if expected:
+                record["CQZ"] = expected
+                record["APP_QSOMGR_CQZ_SOURCE"] = "GRID"
+            else:
+                del record["CQZ"]
+                record["APP_QSOMGR_CQZ_SOURCE"] = "NONE"
 
     def _lotw_cq_zone_for_location(
         self,
