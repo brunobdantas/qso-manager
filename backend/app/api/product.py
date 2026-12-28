@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 from datetime import datetime, UTC
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from ..adapters.cloud_logs import CloudProviderError
+from ..services.eqsl_auto_service import EqslAutoRoutine
 from ..services.award_master_service import AwardMasterError, AwardMasterService
 from ..services.award_master_session import AwardMasterSession
 from ..services.parallel_sync_service import parallel_sync
@@ -35,6 +36,18 @@ class HRDLogPushRequest(BaseModel):
 class EqslQrzApplyRequest(BaseModel):
     confirm: bool = False
     limit: int = Field(default=500, ge=1, le=500)
+    # Only these reviewed pairs. Left out, the automatic list is applied.
+    pair_ids: Optional[List[str]] = Field(default=None, min_length=1, max_length=500)
+
+
+class EqslQrzIgnoreRequest(BaseModel):
+    pair_ids: List[str] = Field(min_length=1, max_length=1000)
+    ignored: bool = True
+
+
+class EqslAutoRequest(BaseModel):
+    enabled: bool
+    interval_hours: int = Field(default=24, ge=6, le=168)
 
 
 class SourceScopeRequest(BaseModel):
@@ -127,7 +140,23 @@ def eqsl_qrz_apply(request: EqslQrzApplyRequest):
     return _run(lambda: ProductService().eqsl_qrz_apply(
         confirm=request.confirm,
         limit=request.limit,
+        pair_ids=request.pair_ids,
     ))
+
+
+@router.post("/qsl/eqsl-qrz/ignore")
+def eqsl_qrz_ignore(request: EqslQrzIgnoreRequest):
+    return _run(lambda: ProductService().eqsl_qrz_ignore(request.pair_ids, request.ignored))
+
+
+@router.get("/qsl/eqsl-qrz/auto")
+def eqsl_qrz_auto():
+    return _run(EqslAutoRoutine.settings)
+
+
+@router.post("/qsl/eqsl-qrz/auto")
+def configure_eqsl_qrz_auto(request: EqslAutoRequest):
+    return _run(lambda: EqslAutoRoutine.configure(request.enabled, request.interval_hours))
 
 
 @router.get("/log")

@@ -1037,6 +1037,41 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/product/qsl/eqsl-qrz/auto': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Eqsl Qrz Auto */
+    get: operations['eqsl_qrz_auto_api_product_qsl_eqsl_qrz_auto_get']
+    put?: never
+    /** Configure Eqsl Qrz Auto */
+    post: operations['configure_eqsl_qrz_auto_api_product_qsl_eqsl_qrz_auto_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/product/qsl/eqsl-qrz/ignore': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Eqsl Qrz Ignore */
+    post: operations['eqsl_qrz_ignore_api_product_qsl_eqsl_qrz_ignore_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/product/qsl/eqsl-qrz/plan': {
     parameters: {
       query?: never
@@ -2090,6 +2125,16 @@ export interface components {
       /** Status */
       status: string
     }
+    /** EqslAutoRequest */
+    EqslAutoRequest: {
+      /** Enabled */
+      enabled: boolean
+      /**
+       * Interval Hours
+       * @default 24
+       */
+      interval_hours: number
+    }
     /** EqslQrzApplyRequest */
     EqslQrzApplyRequest: {
       /**
@@ -2102,6 +2147,18 @@ export interface components {
        * @default 500
        */
       limit: number
+      /** Pair Ids */
+      pair_ids?: string[] | null
+    }
+    /** EqslQrzIgnoreRequest */
+    EqslQrzIgnoreRequest: {
+      /**
+       * Ignored
+       * @default true
+       */
+      ignored: boolean
+      /** Pair Ids */
+      pair_ids: string[]
     }
     /** ExportRequest */
     ExportRequest: {
@@ -4483,6 +4540,92 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['EqslQrzApplyRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  eqsl_qrz_auto_api_product_qsl_eqsl_qrz_auto_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+    }
+  }
+  configure_eqsl_qrz_auto_api_product_qsl_eqsl_qrz_auto_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EqslAutoRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  eqsl_qrz_ignore_api_product_qsl_eqsl_qrz_ignore_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EqslQrzIgnoreRequest']
       }
     }
     responses: {

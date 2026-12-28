@@ -41,6 +41,9 @@ class QRZCloudAdapter(CloudLogAdapter):
 
     PAGE_SIZE = 250
     READ_ATTEMPTS = 3
+    FETCH_BLOCK_SIZE = 50
+    # None until the first block read; False when this QRZ does not answer them.
+    block_reads: bool | None = None
     RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
     GENERIC_UPDATE_FIELDS = {
         "COMMENT", "RST_SENT", "RST_RCVD", "GRIDSQUARE", "NAME", "QTH",
@@ -302,6 +305,62 @@ class QRZCloudAdapter(CloudLogAdapter):
             raise CloudProviderError(f"QRZ exact FETCH returned LOGID {live_id}, expected {target}")
         return {"logid": live_id or target, "record": record, "raw_adif": raw}
 
+    def _fetch_block(self, logids: List[str]) -> Dict[str, Dict[str, Any]]:
+        """One FETCH for several LOGIDs; only records that are certain are returned."""
+        data = self._post("FETCH", OPTION=f"LOGIDS:{'+'.join(logids)},TYPE:ADIF")
+        text = self._decode_adif(data.get("ADIF", ""))
+        header = re.search(r"<EOH\s*>", text, flags=re.I)
+        if header:
+            text = text[header.end():]
+        wanted, found, repeated = set(logids), {}, set()
+        for chunk in re.findall(r".*?<EOR\s*>", text, flags=re.I | re.S):
+            raw = chunk.lstrip()
+            records, _errors = ADIFParser().parse(raw)
+            if len(records) != 1:
+                continue
+            live_id = str(records[0].get("APP_QRZLOG_LOGID") or "").strip()
+            if live_id not in wanted:
+                continue
+            if live_id in found:
+                repeated.add(live_id)
+            found[live_id] = {"logid": live_id, "record": records[0], "raw_adif": raw}
+        return {logid: row for logid, row in found.items() if logid not in repeated}
+
+    def fetch_many(self, logids: Iterable[str], delay: float = 0.0) -> Dict[str, Dict[str, Any] | CloudProviderError]:
+        """Fetch several QSOs with as few requests as possible.
+
+        Every requested LOGID is a key of the answer: its record, or the error
+        that prevented reading it. Whatever a block read does not return is
+        read one by one, and if a whole block comes back useless the adapter
+        stops trying blocks. Refused keys and lost connections are raised.
+        """
+        targets = list(dict.fromkeys(str(x or "").strip() for x in logids))
+        out: Dict[str, Dict[str, Any] | CloudProviderError] = {}
+        for start in range(0, len(targets), self.FETCH_BLOCK_SIZE):
+            block = targets[start:start + self.FETCH_BLOCK_SIZE]
+            found: Dict[str, Dict[str, Any]] = {}
+            if len(block) > 1 and all(block) and self.block_reads is not False:
+                try:
+                    found = self._fetch_block(block)
+                except (QRZAuthError, QRZTransportError):
+                    raise
+                except CloudProviderError:
+                    found = {}
+                self.block_reads = bool(found)
+            for logid in block:
+                if logid in found:
+                    out[logid] = found[logid]
+                    continue
+                if delay and len(targets) > 1:
+                    time.sleep(delay)
+                try:
+                    out[logid] = self.fetch_exact(logid)
+                except (QRZAuthError, QRZTransportError):
+                    raise
+                except CloudProviderError as exc:
+                    out[logid] = exc
+        return out
+
     @staticmethod
     def confirmation_lost(before: Dict[str, Any], after: Dict[str, Any]) -> bool:
         """True when QRZ showed the QSO as confirmed (C) before, and no longer does.
@@ -325,32 +384,105 @@ class QRZCloudAdapter(CloudLogAdapter):
         This method is deliberately narrower than a generic update API.  It is
         intended for audited maintenance flows such as eQSL confirmation sync.
         """
+        normalized = self._safe_changes(changes)
+        before = self.fetch_exact(logid)
+        self._check_expected(before, expected_fields)
+        new_logid = self._insert_replacement(before, normalized)
+        try:
+            after = self.fetch_exact(new_logid)
+        except (QRZAuthError, QRZTransportError):
+            raise
+        except CloudProviderError as exc:
+            raise QRZVerificationError(f"QRZ accepted the write but it could not be read back: {exc}") from exc
+        return self._verify_replacement(before, after, normalized, protected_fields)
+
+    def replace_block(
+        self,
+        items: Iterable[Dict[str, Any]],
+        protected_fields: Iterable[str] = (),
+        delay: float = 0.0,
+    ) -> List[Dict[str, Any] | CloudProviderError | None]:
+        """replace_exact_fields for several QSOs, with the reads done in blocks.
+
+        Each item has logid, changes and expected_fields. The answer follows
+        the same order: the verified result, the error of that QSO, or None
+        when its write was not attempted because QRZ stopped answering.
+        """
+        rows = list(items)
+        protected = tuple(protected_fields)
+        if len({str(row["logid"]) for row in rows}) != len(rows):
+            raise CloudProviderError("QRZ block replace received a repeated LOGID")
+        out: List[Dict[str, Any] | CloudProviderError | None] = [None] * len(rows)
+        if not rows:
+            return out
+        normalized = [self._safe_changes(row["changes"]) for row in rows]
+        try:
+            before = self.fetch_many((str(row["logid"]) for row in rows), delay=delay)
+        except CloudProviderError as exc:
+            out[0] = exc
+            return out
+
+        written: Dict[int, str] = {}
+        for i, row in enumerate(rows):
+            live = before[str(row["logid"]).strip()]
+            try:
+                if isinstance(live, CloudProviderError):
+                    raise live
+                self._check_expected(live, row.get("expected_fields"))
+                written[i] = self._insert_replacement(live, normalized[i])
+            except (QRZAuthError, QRZTransportError) as exc:
+                out[i] = exc
+                break
+            except CloudProviderError as exc:
+                out[i] = exc
+                continue
+            if delay:
+                time.sleep(delay)
+
+        if not written:
+            return out
+        try:
+            after = self.fetch_many(written.values(), delay=delay)
+        except CloudProviderError as exc:
+            # The writes were accepted, but nothing is known about the result.
+            for i in written:
+                out[i] = QRZVerificationError(f"QRZ accepted the write but it could not be read back: {exc}")
+            return out
+        for i, new_logid in written.items():
+            read = after[new_logid]
+            try:
+                if isinstance(read, CloudProviderError):
+                    raise QRZVerificationError(f"QRZ accepted the write but it could not be read back: {read}")
+                out[i] = self._verify_replacement(
+                    before[str(rows[i]["logid"]).strip()], read, normalized[i], protected
+                )
+            except CloudProviderError as exc:
+                out[i] = exc
+        return out
+
+    def _safe_changes(self, changes: Dict[str, Any]) -> Dict[str, Any]:
         normalized = {str(k).upper(): v for k, v in dict(changes or {}).items()}
         if not normalized or not set(normalized).issubset(self.SAFE_REPLACE_FIELDS):
             raise CloudProviderError(
                 "QRZ safe replace rejected unsupported fields: "
                 + ", ".join(sorted(set(normalized) - self.SAFE_REPLACE_FIELDS))
             )
+        return normalized
 
-        before = self.fetch_exact(logid)
-        expected_fields = {
-            str(name).upper(): value for name, value in dict(expected_fields or {}).items()
-        }
-        changed_before_write = {}
-        for name, expected in expected_fields.items():
-            actual = before["record"].get(name)
-            if str(actual or "").strip().upper() != str(expected or "").strip().upper():
-                changed_before_write[name] = {"expected": expected, "actual": actual}
-        if changed_before_write:
-            raise CloudProviderError(
-                "QRZ live record changed before REPLACE: "
-                + ", ".join(sorted(changed_before_write))
-            )
+    @staticmethod
+    def _check_expected(before: Dict[str, Any], expected_fields: Dict[str, Any] | None) -> None:
+        changed = [
+            str(name).upper()
+            for name, expected in dict(expected_fields or {}).items()
+            if str(before["record"].get(str(name).upper()) or "").strip().upper()
+            != str(expected or "").strip().upper()
+        ]
+        if changed:
+            raise CloudProviderError("QRZ live record changed before REPLACE: " + ", ".join(sorted(changed)))
 
-        protected = [str(name).upper() for name in protected_fields]
-        before_values = {name: before["record"].get(name) for name in protected}
+    def _insert_replacement(self, before: Dict[str, Any], normalized: Dict[str, Any]) -> str:
+        """Send one REPLACE and return the LOGID that must be read back."""
         payload = self._replace_raw_fields(before["raw_adif"], normalized)
-
         result = self._post("INSERT", OPTION="REPLACE", ADIF=payload)
         result_code = str(result.get("RESULT") or "").upper()
         result_count = str(result.get("COUNT") or "").strip()
@@ -362,15 +494,15 @@ class QRZCloudAdapter(CloudLogAdapter):
             raise CloudProviderError(
                 f"QRZ INSERT/REPLACE returned unexpected COUNT={result_count}"
             )
+        return str(result.get("LOGID") or before["logid"]).strip()
 
-        new_logid = str(result.get("LOGID") or before["logid"] or logid).strip()
-        try:
-            after = self.fetch_exact(new_logid)
-        except (QRZAuthError, QRZTransportError):
-            raise
-        except CloudProviderError as exc:
-            raise QRZVerificationError(f"QRZ accepted the write but it could not be read back: {exc}") from exc
-
+    def _verify_replacement(
+        self,
+        before: Dict[str, Any],
+        after: Dict[str, Any],
+        normalized: Dict[str, Any],
+        protected_fields: Iterable[str],
+    ) -> Dict[str, Any]:
         for name, expected in normalized.items():
             actual = after["record"].get(name)
             if str(actual or "").strip().upper() != str(expected or "").strip().upper():
@@ -378,18 +510,12 @@ class QRZCloudAdapter(CloudLogAdapter):
                     f"QRZ post-write verification failed for {name}: "
                     f"expected {expected!r}, got {actual!r}"
                 )
-
-        changed_protected = {}
-        for name, expected in before_values.items():
-            actual = after["record"].get(name)
-            if actual != expected:
-                changed_protected[name] = {"before": expected, "after": actual}
-        if changed_protected:
+        protected = [str(name).upper() for name in protected_fields]
+        changed = [name for name in protected if after["record"].get(name) != before["record"].get(name)]
+        if changed:
             raise QRZVerificationError(
-                "QRZ changed protected fields during REPLACE: "
-                + ", ".join(sorted(changed_protected))
+                "QRZ changed protected fields during REPLACE: " + ", ".join(sorted(changed))
             )
-
         return {
             "ok": True,
             "logid_before": before["logid"],

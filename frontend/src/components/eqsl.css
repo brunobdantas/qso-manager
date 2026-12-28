@@ -1,0 +1,75 @@
+.eqsl-block {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.eqsl-block h4 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.eqsl-block p {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+  max-width: 78ch;
+}
+.eqsl-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.eqsl-toolbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.eqsl-scroll {
+  max-height: 460px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.eqsl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.eqsl-table th,
+.eqsl-table td {
+  padding: 8px 10px;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+.eqsl-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--muted);
+}
+.eqsl-table td.num {
+  font-family: var(--font-mono);
+}
+.eqsl-table tr.selected td {
+  background: var(--accent-soft);
+}
+.eqsl-group {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  margin-top: 8px;
+}
+.eqsl-group summary {
+  padding: 10px 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.eqsl-group .eqsl-scroll {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  max-height: 320px;
+}

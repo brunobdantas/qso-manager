@@ -48,6 +48,25 @@
 
 # Changelog
 
+## [2.2.0] - 2026-12-28
+
+### Painel com a rotina do dia
+
+- Três passos no Painel: atualizar as fontes, levar o eQSL para o QRZ e gerar o Master. "Fazer os passos restantes" para na revisão do eQSL, que continua pedindo confirmação antes de gravar.
+- Master e auditoria baixados juntos. A montagem é feita uma vez por conjunto de fontes e reaproveitada até algum log mudar.
+- O Painel avisa quando as fontes mudaram depois do último Master.
+- Ferramentas mostra os QSOs que ficaram fora do Master e os ajustes feitos, com motivo, busca e filtros.
+
+## [2.1.0] - 2026-12-28
+
+### Novo eQSL → QRZ
+
+- Lista para aprovar ou ignorar os cartões com até 5 minutos de diferença, inclusive na virada do dia.
+- QSOs confirmados pelo LoTW são sempre gravados; a perda do status do QRZ só gera aviso, depois de até 3 minutos de espera.
+- Cartões sem par separados por motivo; relatórios de radioescuta não confirmam QSOs.
+- Leitura e conferência no QRZ em blocos, com volta automática à leitura individual.
+- Rotina automática opcional, desligada por padrão.
+
 ## [2.0.9] - 2026-12-28
 
 ### Usabilidade
