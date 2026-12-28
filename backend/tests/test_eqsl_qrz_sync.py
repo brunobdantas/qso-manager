@@ -14,6 +14,7 @@ from app.adapters.qrz_cloud import (
     QRZTransportError,
     QRZVerificationError,
 )
+from app.services import eqsl_qrz_sync_service
 from app.services.cloud_snapshot_store import CloudSnapshotStore
 from app.services.credential_store import CredentialStore
 from app.services.eqsl_qrz_sync_service import EqslQrzSyncService
@@ -470,11 +471,26 @@ def test_apply_is_dry_run_by_default(tmp_path: Path):
     assert fake.replace_order == []
 
 
+class FakeClock:
+    """Time that only passes when the service waits."""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
 class ScriptedQRZAdapter(FakeQRZAdapter):
     """Fake QRZ that fails, or drops the confirmed status, for chosen LOGIDs."""
 
-    def __init__(self, records, fetch_errors=None, write_errors=None, drops_status=()):
+    def __init__(self, records, fetch_errors=None, write_errors=None, drops_status=(),
+                 settles_after=None, clock=None):
         super().__init__(records)
+        self.settles_after, self.clock, self.settling = settles_after, clock, {}
         self.fetch_errors = dict(fetch_errors or {})
         self.write_errors = dict(write_errors or {})
         self.drops_status = set(drops_status)
@@ -483,6 +499,7 @@ class ScriptedQRZAdapter(FakeQRZAdapter):
     def fetch_exact(self, logid):
         if str(logid) in self.fetch_errors:
             raise self.fetch_errors[str(logid)]
+        self._settle()
         return super().fetch_exact(logid)
 
     def replace_exact_fields(self, logid, changes, protected_fields=(), expected_fields=None):
@@ -493,14 +510,28 @@ class ScriptedQRZAdapter(FakeQRZAdapter):
         if str(logid) in self.drops_status:
             self.records[str(logid)]["APP_QRZLOG_STATUS"] = "N"
             result["after"]["APP_QRZLOG_STATUS"] = "N"
+            if self.settles_after is not None:
+                self.settling[str(logid)] = self.clock.now + self.settles_after
         return result
+
+    def _settle(self):
+        for logid, at in list(self.settling.items()):
+            if self.clock.now >= at:
+                self.records[logid]["APP_QRZLOG_STATUS"] = "C"
+                del self.settling[logid]
+
+    def fetch_all(self):
+        self._settle()
+        return super().fetch_all()
 
 
 def run_batch(tmp_path, monkeypatch, count, *, status="N", **script):
     monkeypatch.setattr(EqslQrzSyncService, "INTER_QSO_DELAY_SECONDS", 0)
-    rows = [qrz(f"K{i}AA", f"{i:02d}:00:00", str(800 + i), status=status) for i in range(count)]
-    cards = [eqsl(f"K{i}AA", f"{i:02d}:00:30", "20260913") for i in range(count)]
-    fake = ScriptedQRZAdapter(rows, **script)
+    clock = FakeClock()
+    monkeypatch.setattr(eqsl_qrz_sync_service, "time", clock)
+    rows = [qrz(f"K{i}AA", f"{i % 24:02d}:00:00", str(800 + i), status=status) for i in range(count)]
+    cards = [eqsl(f"K{i}AA", f"{i % 24:02d}:00:30", "20260913") for i in range(count)]
+    fake = ScriptedQRZAdapter(rows, clock=clock, **script)
     return fake, build_service(tmp_path, rows, cards, adapter_factory=lambda _creds: fake)
 
 
@@ -565,6 +596,28 @@ def test_apply_reports_lost_confirmations_and_holds_remaining_confirmed(tmp_path
     assert [row["logid"] for row in result["confirmation_lost"]] == ["800", "801", "802"]
     assert [row["logid"] for row in result["held_confirmed"]] == ["803", "804", "805"]
     assert fake.write_attempts == ["800", "801", "802"]
+
+
+def test_a_status_that_comes_back_does_not_hold_the_run(tmp_path: Path, monkeypatch):
+    """Bruno's first 2.0.8 run: QRZ needs about a minute to show C again."""
+    every = [str(800 + i) for i in range(22)]
+    fake, service = run_batch(
+        tmp_path, monkeypatch, 22, status="C", drops_status=every, settles_after=60,
+    )
+    result = service.apply(confirm=True)
+    assert result["updated"] == 22
+    assert result["held_confirmed"] == [] and result["confirmation_lost"] == []
+    assert [len(block) for block in fake.blocks] == [1, 3, 17, 1]
+
+
+def test_real_losses_still_hold_the_run_after_others_recovered(tmp_path: Path, monkeypatch):
+    fake, service = run_batch(
+        tmp_path, monkeypatch, 60, status="C",
+        drops_status=[str(800 + i) for i in range(1, 60)],
+    )
+    result = service.apply(confirm=True)
+    assert len(result["confirmation_lost"]) == result["updated"] - 1 == 3
+    assert len(result["held_confirmed"]) == 56
 
 
 def test_qrz_replace_reports_lost_confirmation():

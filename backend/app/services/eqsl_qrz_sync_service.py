@@ -80,6 +80,13 @@ class EqslQrzSyncService:
     # After this many QSOs lose the QRZ "confirmed" status in one run, the
     # remaining confirmed QSOs are left untouched.
     MAX_CONFIRMATIONS_LOST = 3
+    # Right after a REPLACE, QRZ shows a confirmed QSO as unconfirmed for up to
+    # a minute or so. Only a status that stays lost for this long counts.
+    SETTLE_SECONDS = 180
+    SETTLE_POLL_SECONDS = 15
+    # Confirmed QSOs that may be waiting for their status at the same time,
+    # once QRZ has shown in this run that it does bring the status back.
+    MAX_UNSETTLED = 20
     READ_BLOCK = 50
     # Writes sent before they are read back: the canary alone, then a short
     # block, then full blocks. Any doubtful write goes back to one at a time.
@@ -651,6 +658,8 @@ class EqslQrzSyncService:
         adapter = self._adapter_factory(self._credentials())
         preflight: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
         verified_after: List[Dict[str, Any]] = []
+        unsettled: Dict[str, Dict[str, Any]] = {}
+        settles = False
         results: List[Dict[str, Any]] = []
         errors: List[Dict[str, Any]] = []
         lost: List[Dict[str, Any]] = []
@@ -728,7 +737,16 @@ class EqslQrzSyncService:
             while queue and not stopped:
                 step = clean_blocks if guard.writes_verified else 0
                 size = self.WRITE_BLOCKS[min(step, len(self.WRITE_BLOCKS) - 1)]
-                block, queue, refused = self._next_block(queue, size, self.MAX_CONFIRMATIONS_LOST - len(lost))
+                recovered, gone = self._settle(
+                    adapter, unsettled, self.MAX_UNSETTLED if settles else 1,
+                )
+                settles = settles or recovered
+                lost.extend(gone)
+                allowed = 0
+                if len(lost) < self.MAX_CONFIRMATIONS_LOST:
+                    limit_now = self.MAX_UNSETTLED if settles else self.MAX_CONFIRMATIONS_LOST - len(lost)
+                    allowed = max(1, limit_now - len(unsettled))
+                block, queue, refused = self._next_block(queue, size, allowed)
                 held.extend(describe(candidate) for candidate, _fetched in refused)
                 if not block:
                     break
@@ -772,7 +790,11 @@ class EqslQrzSyncService:
                         "after": after,
                     })
                     if QRZCloudAdapter.confirmation_lost(live, after):
-                        lost.append({**describe(candidate), "logid": result["logid_after"]})
+                        unsettled[str(result["logid_after"])] = {
+                            "item": {**describe(candidate), "logid": result["logid_after"]},
+                            "live": live,
+                            "since": time.monotonic(),
+                        }
                     results.append({
                         "call": candidate["call"],
                         "logid_before": result["logid_before"],
@@ -785,6 +807,8 @@ class EqslQrzSyncService:
                     })
                 queue = not_attempted + queue
                 time.sleep(self.INTER_QSO_DELAY_SECONDS)
+
+            lost.extend(self._settle(adapter, unsettled, 1)[1])
 
             # Prefer a complete remote refresh. If QRZ is temporarily unable to
             # deliver the whole log, preserve the exact verified records locally
@@ -853,6 +877,36 @@ class EqslQrzSyncService:
             else:
                 rest.append(row)
         return block, rest, refused
+
+    def _settle(
+        self, adapter: Any, unsettled: Dict[str, Dict[str, Any]], room_for: int
+    ) -> Tuple[bool, List[Dict[str, Any]]]:
+        """Wait until fewer than room_for QSOs are without their status.
+
+        Returns whether QRZ brought any status back, and the QSOs whose status
+        did not return in time. Both leave the waiting list.
+        """
+        recovered, gone = False, []
+        while unsettled:
+            try:
+                reads = adapter.fetch_many(list(unsettled), delay=self.INTER_QSO_DELAY_SECONDS)
+            except QRZAuthError:
+                break  # Nothing else can be read in this run.
+            except CloudProviderError:
+                reads = {}  # Not an answer about the status: ask again later.
+            now = time.monotonic()
+            for logid, row in list(unsettled.items()):
+                read = reads.get(logid)
+                if isinstance(read, dict) and not QRZCloudAdapter.confirmation_lost(row["live"], read["record"]):
+                    recovered = True
+                    del unsettled[logid]
+                elif now - row["since"] >= self.SETTLE_SECONDS:
+                    gone.append(row["item"])
+                    del unsettled[logid]
+            if len(unsettled) < room_for:
+                break
+            time.sleep(self.SETTLE_POLL_SECONDS)
+        return recovered, gone
 
     def _needs_write(self, candidate: Dict[str, Any], live: Dict[str, Any]) -> bool:
         """False when QRZ already has this card; raises when the QSO changed."""
