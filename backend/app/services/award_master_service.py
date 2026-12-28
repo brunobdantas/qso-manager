@@ -101,14 +101,6 @@ PUERTO_RICO_CALL = re.compile(r"^[KNW]P[34]")
 # States UltimateAAC never assigns to these 4-character grids, although they reach them.
 GRID4_WITHOUT_STATE = {("FM18", "DC"), ("FM29", "DE"), ("EM75", "GA"), ("FN20", "NY"), ("FN41", "RI")}
 CONSENSUS_STATIONS = 8
-# Calls UltimateAAC cannot place (call, DXCC). It warns about them and gives the
-# QSO no credit at all, so they stay out of the file made for it.
-ULTIMATEAAC_UNREADABLE_CALLS = {
-    ("AM800CT", "281"), ("EH95E", "281"), ("GJ/IW1PRT", "122"), ("HJ0JAP/2", "116"),
-    ("K2IDA", "202"), ("KM6RM", "291"), ("KQ4YWT", "6"), ("N7BPT", "202"), ("TO4A", "84"),
-}
-# ARRL America250 calls such as W1AW/7OR; W1AW/4FL is the one it reads right.
-W1AW_STATE_CALL = re.compile(r"^W1AW/[0-9](?!FL$)[A-Z]{2}$")
 GRID_PATTERNS = {
     4: re.compile(r"^[A-R]{2}[0-9]{2}$", re.IGNORECASE),
     6: re.compile(r"^[A-R]{2}[0-9]{2}[A-X]{2}$", re.IGNORECASE),
@@ -184,7 +176,6 @@ class AwardMasterService:
             merged.append(record)
             field_sources["LOTW"] += len(record)
 
-        merged, unreadable = self._exclude_unreadable_calls(merged)
         self._apply_lotw_location_consensus(merged, lotw_consensus, conflicts)
         self._apply_clublog_cq_zone(merged, clublog_records, lotw_consensus, conflicts)
         self._drop_location_outside_grid(merged, conflicts)
@@ -201,22 +192,14 @@ class AwardMasterService:
         master_metrics = self._metrics(merged)
         # QSOs left out on purpose are not coverage the master has to keep.
         excluded_keys = {self._exact_key(record) for record in excluded}
-        unreadable_calls = {self._text(record.get("CALL")).upper() for record in unreadable}
         # Neither are QRZ states that contradict the grid.
         counters = dict(self._sanitization)
-        qrz_located = [
-            dict(record) for record in qrz_records
-            if self._text(record.get("CALL")).upper() not in unreadable_calls
-        ]
+        qrz_located = [dict(record) for record in qrz_records]
         self._drop_location_outside_grid(qrz_located, [])
         self._sanitization = defaultdict(int, counters)
         regressions = self._coverage_regressions({
             "QRZ": self._metrics(qrz_located),
-            "LOTW": self._metrics(
-                r for r in lotw_records
-                if self._exact_key(r) not in excluded_keys
-                and self._text(r.get("CALL")).upper() not in unreadable_calls
-            ),
+            "LOTW": self._metrics(r for r in lotw_records if self._exact_key(r) not in excluded_keys),
         }, master_metrics)
         blocking_regressions = [r for r in regressions if r.get("severity") == "critical"]
         coverage_warnings = [r for r in regressions if r.get("severity") != "critical"]
@@ -255,7 +238,6 @@ class AwardMasterService:
                 "unconfirmed_lotw_only_qsos_are_excluded": True,
                 "unconfirmed_us_state_must_fit_grid": True,
                 "confirmed_us_state_outranks_precise_grid": True,
-                "calls_ultimateaac_cannot_read_are_excluded": True,
                 "zone_priority": "lotw, lotw_consensus (or qrz agreeing with it), clublog (CQZ), qrz",
             },
             "sources": {
@@ -281,7 +263,6 @@ class AwardMasterService:
                 "qrz_only": len(qrz_unmatched),
                 "lotw_only": len(lotw_only_records),
                 "lotw_only_unconfirmed_excluded": len(excluded),
-                "unreadable_calls_excluded": len(unreadable),
                 "lotw_near_duplicates_collapsed": collapsed_lotw_near_duplicates,
                 "ambiguous_groups": len(ambiguous),
                 "master_records": len(merged),
@@ -312,14 +293,7 @@ class AwardMasterService:
                 "conflicts": conflicts,
                 "ambiguous": ambiguous,
                 "regressions": regressions,
-                "excluded": [
-                    *(self._excluded_item(record) for record in excluded),
-                    *(self._excluded_item(
-                        record,
-                        "O UltimateAAC não reconhece o indicativo e não dá crédito a este QSO; "
-                        "não foi incluído no Master.",
-                    ) for record in unreadable),
-                ],
+                "excluded": [self._excluded_item(record) for record in excluded],
             },
         }
 
@@ -1153,29 +1127,14 @@ class AwardMasterService:
                 excluded.append(record)
         return kept, excluded
 
-    def _exclude_unreadable_calls(
-        self, records: Sequence[Dict[str, Any]]
-    ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
-        kept: List[Dict[str, Any]] = []
-        unreadable: List[Dict[str, Any]] = []
-        for record in records:
-            call = self._text(record.get("CALL")).upper()
-            known = (call, self._zone_value(record.get("DXCC"))) in ULTIMATEAAC_UNREADABLE_CALLS
-            (unreadable if known or W1AW_STATE_CALL.match(call) else kept).append(record)
-        return kept, unreadable
-
-    def _excluded_item(
-        self,
-        record: Dict[str, Any],
-        reason: str = "QSO sem confirmação que só existe no LoTW; não foi incluído no Master.",
-    ) -> Dict[str, Any]:
+    def _excluded_item(self, record: Dict[str, Any]) -> Dict[str, Any]:
         return {
             "call": self._text(record.get("CALL")),
             "date": self._text(record.get("QSO_DATE")),
             "time": self._text(record.get("TIME_ON")),
             "band": self._text(record.get("BAND")),
             "mode": self._canonical_mode(record),
-            "reason": reason,
+            "reason": "QSO sem confirmação que só existe no LoTW; não foi incluído no Master.",
         }
 
     def _apply_clublog_cq_zone(

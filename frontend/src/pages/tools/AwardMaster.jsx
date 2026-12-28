@@ -297,11 +297,7 @@ export function AwardMaster({ status }) {
               <b>{fmt(merge.master_records)}</b>
               <small>
                 {fmt(merge.matched_pairs)} pareados ·{' '}
-                {fmt(
-                  (merge.lotw_only_unconfirmed_excluded || 0) +
-                    (merge.unreadable_calls_excluded || 0),
-                )}{' '}
-                deixados de fora
+                {fmt(merge.lotw_only_unconfirmed_excluded)} deixados de fora
               </small>
             </div>
             <div>

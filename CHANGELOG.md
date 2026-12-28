@@ -48,6 +48,13 @@
 
 # Changelog
 
+## [2.0.7] - 2026-12-28
+
+### Master ADIF para o UltimateAAC
+
+- Os QSOs com indicativos que o UltimateAAC não reconhece, como W1AW/7OR e KM6RM, voltam ao Master. A 2.0.6 os deixava de fora. O UltimateAAC mostra um aviso para eles e não lhes dá crédito.
+- As demais regras da 2.0.6 não mudam.
+
 ## [2.0.6] - 2026-12-28
 
 ### Master ADIF para o UltimateAAC
