@@ -20,6 +20,18 @@ from .cloud_logs import ADIFParser, CloudLogAdapter, CloudProviderError, record_
 from ..core.version import __version__
 
 
+class QRZAuthError(CloudProviderError):
+    """The key was refused: every further request would fail as well."""
+
+
+class QRZTransportError(CloudProviderError):
+    """No usable answer. After an INSERT the remote result is unknown."""
+
+
+class QRZVerificationError(CloudProviderError):
+    """QRZ accepted the write, but the record read back is not the expected one."""
+
+
 class QRZCloudAdapter(CloudLogAdapter):
     """QRZ Logbook API: STATUS validation, verified full-log download and
     exact fetch/replace/delete. The single QRZ adapter used everywhere."""
@@ -137,12 +149,12 @@ class QRZCloudAdapter(CloudLogAdapter):
             except (httpx.TimeoutException, httpx.NetworkError) as exc:
                 if attempt == attempts:
                     option = self._safe_option_label(form.get("OPTION", ""))
-                    raise CloudProviderError(
+                    raise QRZTransportError(
                         f"QRZ {action} excedeu o tempo de resposta ou ficou indisponível"
                         + (f" (OPTION={option})" if option else "")
                     ) from exc
             except httpx.HTTPError as exc:
-                raise CloudProviderError(f"Falha HTTP ao acessar QRZ {action}: {exc}") from exc
+                raise QRZTransportError(f"Falha HTTP ao acessar QRZ {action}: {exc}") from exc
 
             # Bounded exponential backoff. Never used for INSERT because a
             # transport failure after submission has an ambiguous write result.
@@ -160,7 +172,7 @@ class QRZCloudAdapter(CloudLogAdapter):
                 token in lowered
                 for token in ("invalid key", "access key", "unauthorized", "subscription", "privilege")
             ):
-                raise CloudProviderError(self._access_help(action, reason))
+                raise QRZAuthError(self._access_help(action, reason))
             option = self._safe_option_label(form.get("OPTION", ""))
             raise CloudProviderError(
                 f"QRZ {action} falhou"
@@ -290,6 +302,17 @@ class QRZCloudAdapter(CloudLogAdapter):
             raise CloudProviderError(f"QRZ exact FETCH returned LOGID {live_id}, expected {target}")
         return {"logid": live_id or target, "record": record, "raw_adif": raw}
 
+    @staticmethod
+    def confirmation_lost(before: Dict[str, Any], after: Dict[str, Any]) -> bool:
+        """True when QRZ showed the QSO as confirmed (C) before, and no longer does.
+
+        QRZ documents that REPLACE can overwrite a confirmed QSO with
+        unconfirmed data, and the API cannot restore that status.
+        """
+        def confirmed(record: Dict[str, Any]) -> bool:
+            return str(record.get("APP_QRZLOG_STATUS") or "").strip().upper() == "C"
+        return confirmed(before) and not confirmed(after)
+
     def replace_exact_fields(
         self,
         logid: str,
@@ -341,12 +364,17 @@ class QRZCloudAdapter(CloudLogAdapter):
             )
 
         new_logid = str(result.get("LOGID") or before["logid"] or logid).strip()
-        after = self.fetch_exact(new_logid)
+        try:
+            after = self.fetch_exact(new_logid)
+        except (QRZAuthError, QRZTransportError):
+            raise
+        except CloudProviderError as exc:
+            raise QRZVerificationError(f"QRZ accepted the write but it could not be read back: {exc}") from exc
 
         for name, expected in normalized.items():
             actual = after["record"].get(name)
             if str(actual or "").strip().upper() != str(expected or "").strip().upper():
-                raise CloudProviderError(
+                raise QRZVerificationError(
                     f"QRZ post-write verification failed for {name}: "
                     f"expected {expected!r}, got {actual!r}"
                 )
@@ -357,7 +385,7 @@ class QRZCloudAdapter(CloudLogAdapter):
             if actual != expected:
                 changed_protected[name] = {"before": expected, "after": actual}
         if changed_protected:
-            raise CloudProviderError(
+            raise QRZVerificationError(
                 "QRZ changed protected fields during REPLACE: "
                 + ", ".join(sorted(changed_protected))
             )
@@ -370,6 +398,7 @@ class QRZCloudAdapter(CloudLogAdapter):
             "after": after["record"],
             "changes": normalized,
             "protected_fields": protected,
+            "confirmation_lost": self.confirmation_lost(before["record"], after["record"]),
         }
 
     @staticmethod

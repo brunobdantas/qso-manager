@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, UTC
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from ..core.log_privacy import redact
 from ..core.runtime import user_data_root
 from .qso_manager_workspace import QSOManagerWorkspace
 
@@ -192,7 +193,7 @@ class IntegrityStore:
                     "INSERT INTO provider_errors VALUES (?,?,?,?,?,?) "
                     "ON CONFLICT(provider) DO UPDATE SET classification=excluded.classification,"
                     "message=excluded.message,failures=excluded.failures,active=1,updated_at=excluded.updated_at",
-                    (provider, _failure_type(error), str(error)[:2000],
+                    (provider, _failure_type(error), redact(str(error))[:2000],
                      (int(previous[0]) if previous else 0) + 1, 1, _now()),
                 )
             else:

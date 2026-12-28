@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import re
 import threading
 from datetime import datetime, UTC
 from pathlib import Path
@@ -10,7 +12,14 @@ from typing import Any, Dict, Iterable, List
 from ..core.runtime import user_data_root
 
 
+logger = logging.getLogger(__name__)
+
+
 class CloudSnapshotStore:
+    # Retention for the automatic full-snapshot copies (each one is 10-40 MB).
+    BACKUPS_KEPT = 10
+    _BACKUP_RE = re.compile(r"^([a-z_]+)-(\d{8}T\d{6}Z)\.json$")
+
     _shared_summaries = {}
     _shared_lock = threading.RLock()
 
@@ -140,4 +149,31 @@ class CloudSnapshotStore:
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         target = backup_dir / f"{provider.lower()}-{stamp}.json"
         target.write_bytes(path.read_bytes())
+        self.prune_backups()
         return target
+
+    def prune_backups(self) -> int:
+        """Keep, per source, the newest copies plus the last one of each month.
+
+        Only files with the exact automatic name are considered; the small ADIF
+        copies of QSOs changed at QRZ are never removed.
+        """
+        groups: Dict[str, List[tuple[str, Path]]] = {}
+        for item in (self.root / "backups").glob("*.json"):
+            match = self._BACKUP_RE.match(item.name)
+            if match:
+                groups.setdefault(match.group(1), []).append((match.group(2), item))
+        removed = 0
+        for items in groups.values():
+            items.sort(reverse=True)
+            months = {stamp[:6] for stamp, _ in items[:self.BACKUPS_KEPT]}
+            for stamp, item in items[self.BACKUPS_KEPT:]:
+                if stamp[:6] not in months:
+                    months.add(stamp[:6])
+                    continue
+                try:
+                    item.unlink()
+                    removed += 1
+                except OSError:
+                    logger.warning("Could not remove old backup %s", item.name)
+        return removed

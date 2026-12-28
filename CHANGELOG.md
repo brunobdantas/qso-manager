@@ -48,6 +48,26 @@
 
 # Changelog
 
+## [2.0.9] - 2026-12-28
+
+### Usabilidade
+
+- QSL e Awards: a lista de confirmações é carregada em páginas de 50, com filtro por eQSL ou LoTW. Antes a tela baixava 52 MB e desenhava mais de dez mil linhas.
+- Conciliação: os filtros valem para a fila inteira, e o contador e a lista mostram o mesmo número. As fontes são comparadas com o QRZ, e "07" e "+07" contam como o mesmo RST. Só os campos que diferem ficam destacados.
+- Log: os filtros são mantidos ao trocar de área, com "Limpar filtros" e "Linhas compactas".
+- As janelas fecham com Esc e devolvem o foco para onde ele estava.
+- Nenhum texto menor que 12 px; termos técnicos em português.
+
+## [2.0.8] - 2026-12-28
+
+### Segurança e confiança na sincronização
+
+- O log do aplicativo não registra mais usuário e senha do eQSL e do LoTW. Na primeira abertura, os logs antigos são limpos e reduzidos.
+- eQSL → QRZ: um QSO recusado é informado e pulado, sem parar o lote. A rodada só para se a chave for recusada, se a primeira gravação não conferir ou após falhas seguidas.
+- eQSL → QRZ: o app confere se o QSO continua confirmado no QRZ depois da gravação e avisa quando não continua. Após três perdas na mesma rodada, os demais QSOs confirmados não são alterados.
+- Backups automáticos completos: ficam os 10 mais recentes e o último de cada mês, por fonte. As cópias ADIF dos QSOs alterados não são apagadas.
+- Ações em lote fazem uma única cópia do log por rodada, em vez de uma por QSO.
+
 ## [2.0.7] - 2026-12-28
 
 ### Master ADIF para o UltimateAAC

@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from app.adapters.cloud_logs import CloudProviderError
-from app.adapters.qrz_cloud import QRZCloudAdapter
+from app.adapters.qrz_cloud import QRZAuthError, QRZCloudAdapter, QRZVerificationError
 from app.services.cloud_snapshot_store import CloudSnapshotStore
 from app.services.credential_store import CredentialStore
 from app.services.eqsl_qrz_sync_service import EqslQrzSyncService
@@ -436,3 +436,108 @@ def test_apply_is_dry_run_by_default(tmp_path: Path):
     assert result["dry_run"] is True
     assert result["attempted"] == 1
     assert fake.replace_order == []
+
+
+class ScriptedQRZAdapter(FakeQRZAdapter):
+    """Fake QRZ that fails, or drops the confirmed status, for chosen LOGIDs."""
+
+    def __init__(self, records, fetch_errors=None, write_errors=None, drops_status=()):
+        super().__init__(records)
+        self.fetch_errors = dict(fetch_errors or {})
+        self.write_errors = dict(write_errors or {})
+        self.drops_status = set(drops_status)
+        self.write_attempts = []
+
+    def fetch_exact(self, logid):
+        if str(logid) in self.fetch_errors:
+            raise self.fetch_errors[str(logid)]
+        return super().fetch_exact(logid)
+
+    def replace_exact_fields(self, logid, changes, protected_fields=(), expected_fields=None):
+        self.write_attempts.append(str(logid))
+        if str(logid) in self.write_errors:
+            raise self.write_errors[str(logid)]
+        result = super().replace_exact_fields(logid, changes, protected_fields, expected_fields)
+        if str(logid) in self.drops_status:
+            self.records[str(logid)]["APP_QRZLOG_STATUS"] = "N"
+            result["after"]["APP_QRZLOG_STATUS"] = "N"
+        return result
+
+
+def run_batch(tmp_path, monkeypatch, count, *, status="N", **script):
+    monkeypatch.setattr(EqslQrzSyncService, "INTER_QSO_DELAY_SECONDS", 0)
+    rows = [qrz(f"K{i}AA", f"{i:02d}:00:00", str(800 + i), status=status) for i in range(count)]
+    cards = [eqsl(f"K{i}AA", f"{i:02d}:00:30", "20260913") for i in range(count)]
+    fake = ScriptedQRZAdapter(rows, **script)
+    return fake, build_service(tmp_path, rows, cards, adapter_factory=lambda _creds: fake)
+
+
+def test_apply_skips_a_refused_qso_and_continues(tmp_path: Path, monkeypatch):
+    fake, service = run_batch(
+        tmp_path, monkeypatch, 5,
+        fetch_errors={"801": CloudProviderError("not found")},
+        write_errors={"803": CloudProviderError("QRZ INSERT falhou: record locked")},
+    )
+
+    result = service.apply(confirm=True)
+
+    assert result["ok"] is False
+    assert result["updated"] == 3
+    assert result["stopped"] is None
+    assert {(e["logid"], e["stage"]) for e in result["errors"]} == {("801", "preflight"), ("803", "write")}
+    assert "record locked" in result["errors"][1]["error"]
+    assert fake.replace_order == ["800", "802", "804"]
+
+
+def test_apply_stops_when_the_first_write_does_not_verify(tmp_path: Path, monkeypatch):
+    fake, service = run_batch(
+        tmp_path, monkeypatch, 4, write_errors={"800": QRZVerificationError("changed protected fields")},
+    )
+
+    with pytest.raises(CloudProviderError, match="primeira gravação"):
+        service.apply(confirm=True)
+
+    assert fake.write_attempts == ["800"]
+
+
+def test_apply_stops_after_three_unverified_writes_in_a_row(tmp_path: Path, monkeypatch):
+    fake, service = run_batch(
+        tmp_path, monkeypatch, 8,
+        write_errors={str(n): QRZVerificationError("mismatch") for n in (802, 803, 804)},
+    )
+
+    result = service.apply(confirm=True)
+
+    assert result["updated"] == 2
+    assert "Três falhas" in result["stopped"]
+    assert fake.write_attempts == ["800", "801", "802", "803", "804"]
+    assert result["full_resync"] is True
+
+
+def test_apply_writes_nothing_when_the_key_is_refused_in_preflight(tmp_path: Path, monkeypatch):
+    fake, service = run_batch(tmp_path, monkeypatch, 4, fetch_errors={"802": QRZAuthError("invalid key")})
+
+    with pytest.raises(CloudProviderError, match="antes de gravar"):
+        service.apply(confirm=True)
+
+    assert fake.write_attempts == []
+
+
+def test_apply_reports_lost_confirmations_and_holds_remaining_confirmed(tmp_path: Path, monkeypatch):
+    fake, service = run_batch(
+        tmp_path, monkeypatch, 6, status="C", drops_status=("800", "801", "802"),
+    )
+
+    result = service.apply(confirm=True)
+
+    assert [row["logid"] for row in result["confirmation_lost"]] == ["800", "801", "802"]
+    assert [row["logid"] for row in result["held_confirmed"]] == ["803", "804", "805"]
+    assert fake.write_attempts == ["800", "801", "802"]
+
+
+def test_qrz_replace_reports_lost_confirmation():
+    lost = QRZCloudAdapter.confirmation_lost
+    assert lost({"APP_QRZLOG_STATUS": "C"}, {"APP_QRZLOG_STATUS": "N"})
+    assert lost({"APP_QRZLOG_STATUS": "C"}, {})
+    assert not lost({"APP_QRZLOG_STATUS": "C"}, {"APP_QRZLOG_STATUS": "C"})
+    assert not lost({"APP_QRZLOG_STATUS": "2"}, {"APP_QRZLOG_STATUS": "N"})
