@@ -102,7 +102,7 @@ class EqslAutoRoutine:
     def _run(cls, service: ProductService) -> Dict[str, Any]:
         store = IntegrityStore()
         store.set_setting("eqsl_auto_last_started", time.time())
-        updated, turn_off = 0, None
+        updated, stars, turn_off = 0, 0, None
         try:
             pending = service.eqsl_qrz_plan(refresh=True)["summary"]["safe_updates"]
         except Exception as exc:
@@ -114,15 +114,17 @@ class EqslAutoRoutine:
             elif pending and cls.settings()["enabled"]:
                 result = service.eqsl_qrz_apply(confirm=True, limit=cls.MAX_PER_RUN)
                 updated = int(result.get("updated") or 0)
-                if result.get("confirmation_lost"):
-                    turn_off = "Um QSO deixou de aparecer como confirmado no QRZ depois da gravação."
+                lost = result.get("confirmation_lost") or []
+                stars = sum(1 for row in lost if row.get("lotw"))
+                if len(lost) > stars:
+                    turn_off = "Um QSO confirmado só pelo QRZ deixou de aparecer como confirmado."
                 elif result.get("stopped"):
                     turn_off = str(result["stopped"])
                 elif result.get("errors"):
                     turn_off = f"{len(result['errors'])} QSO(s) com erro."
         except Exception as exc:
             turn_off = redact(str(exc))
-        return cls._finish(store, updated, turn_off)
+        return cls._finish(store, updated, turn_off, stars=stars)
 
     @classmethod
     def _read_failed(cls, store: IntegrityStore, error: str) -> Dict[str, Any]:
@@ -138,7 +140,11 @@ class EqslAutoRoutine:
 
     @staticmethod
     def _finish(
-        store: IntegrityStore, updated: int, turn_off: Optional[str], retry: Optional[str] = None
+        store: IntegrityStore,
+        updated: int,
+        turn_off: Optional[str],
+        retry: Optional[str] = None,
+        stars: int = 0,
     ) -> Dict[str, Any]:
         if turn_off:
             store.set_setting("eqsl_auto_enabled", False)
@@ -147,6 +153,7 @@ class EqslAutoRoutine:
             "updated": updated,
             "turned_off": turn_off,
             "will_retry": retry,
+            "stars_lost": stars,
         }
         store.set_setting("eqsl_auto_last_result", outcome)
         return {"started": True, **outcome}

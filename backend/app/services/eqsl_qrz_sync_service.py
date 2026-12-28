@@ -77,8 +77,10 @@ class EqslQrzSyncService:
     REVIEW_DELTA_SECONDS = 300
     MAX_APPLY = 500
     INTER_QSO_DELAY_SECONDS = 0.70
-    # After this many QSOs lose the QRZ "confirmed" status in one run, the
-    # remaining confirmed QSOs are left untouched.
+    # A QSO confirmed by LoTW keeps that mark whatever its QRZ status, so it is
+    # always written, and a lost QRZ status is only reported. For QSOs that
+    # only QRZ confirms, that status is all there is: after this many losses
+    # in one run, the remaining ones are left untouched.
     MAX_CONFIRMATIONS_LOST = 3
     # Right after a REPLACE, QRZ shows a confirmed QSO as unconfirmed for up to
     # a minute or so. Only a status that stays lost for this long counts.
@@ -659,6 +661,7 @@ class EqslQrzSyncService:
         preflight: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
         verified_after: List[Dict[str, Any]] = []
         unsettled: Dict[str, Dict[str, Any]] = {}
+        unsettled_lotw: Dict[str, Dict[str, Any]] = {}
         settles = False
         results: List[Dict[str, Any]] = []
         errors: List[Dict[str, Any]] = []
@@ -790,8 +793,13 @@ class EqslQrzSyncService:
                         "after": after,
                     })
                     if QRZCloudAdapter.confirmation_lost(live, after):
-                        unsettled[str(result["logid_after"])] = {
-                            "item": {**describe(candidate), "logid": result["logid_after"]},
+                        waiting = unsettled if self._only_qrz_confirms(live) else unsettled_lotw
+                        waiting[str(result["logid_after"])] = {
+                            "item": {
+                                **describe(candidate),
+                                "logid": result["logid_after"],
+                                "lotw": waiting is unsettled_lotw,
+                            },
                             "live": live,
                             "since": time.monotonic(),
                         }
@@ -808,7 +816,7 @@ class EqslQrzSyncService:
                 queue = not_attempted + queue
                 time.sleep(self.INTER_QSO_DELAY_SECONDS)
 
-            lost.extend(self._settle(adapter, unsettled, 1)[1])
+            lost.extend(self._settle(adapter, {**unsettled, **unsettled_lotw}, 1)[1])
 
             # Prefer a complete remote refresh. If QRZ is temporarily unable to
             # deliver the whole log, preserve the exact verified records locally
@@ -860,17 +868,21 @@ class EqslQrzSyncService:
     def _confirmed(cls, record: Dict[str, Any]) -> bool:
         return cls._text(record.get("APP_QRZLOG_STATUS")).upper() == "C"
 
-    def _next_block(self, queue, size: int, confirmed_left: int):
-        """Take the next writes, never risking more confirmed QSOs than the limit.
+    @classmethod
+    def _only_qrz_confirms(cls, record: Dict[str, Any]) -> bool:
+        return cls._confirmed(record) and not cls._yes(record.get("LOTW_QSL_RCVD"))
 
-        Returns the block, what stays in the queue, and the confirmed QSOs
+    def _next_block(self, queue, size: int, confirmed_left: int):
+        """Take the next writes, within the limit for QSOs only QRZ confirms.
+
+        Returns the block, what stays in the queue, and the QSOs of that kind
         that are left alone because the limit was already reached.
         """
         block, rest, refused = [], [], []
         for row in queue:
-            confirmed = self._confirmed(row[1]["record"])
+            confirmed = self._only_qrz_confirms(row[1]["record"])
             if confirmed and confirmed_left <= 0:
-                (rest if any(self._confirmed(b[1]["record"]) for b in block) else refused).append(row)
+                (rest if any(self._only_qrz_confirms(b[1]["record"]) for b in block) else refused).append(row)
             elif len(block) < size:
                 block.append(row)
                 confirmed_left -= int(confirmed)
@@ -945,5 +957,6 @@ class EqslQrzSyncService:
                 lost.append({
                     **{key: candidate.get(key) for key in ("call", "qso_date", "time_qrz", "band", "mode_qrz")},
                     "logid": item["logid_after"],
+                    "lotw": not self._only_qrz_confirms(live),
                 })
         return lost

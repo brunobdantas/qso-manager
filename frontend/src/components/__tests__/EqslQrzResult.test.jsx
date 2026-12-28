@@ -6,6 +6,21 @@ import { EqslQrzResult } from '../EqslQrzResult.jsx'
 const qso = { call: 'K1ABC', logid: '1', qso_date: '20260913', band: '15M' }
 
 describe('EqslQrzResult', () => {
+  it('separates a lost star from a lost confirmation', () => {
+    render(
+      <EqslQrzResult
+        result={{
+          confirmation_lost: [
+            { ...qso, lotw: true },
+            { ...qso, call: 'F4XYZ', lotw: false },
+          ],
+        }}
+      />,
+    )
+    expect(screen.getByText(/LoTW continua marcada/)).toHaveTextContent('K1ABC')
+    expect(screen.getByText(/só pelo QRZ, sem LoTW/)).toHaveTextContent('F4XYZ')
+  })
+
   it('shows nothing when the run had no problem', () => {
     const { container } = render(
       <EqslQrzResult

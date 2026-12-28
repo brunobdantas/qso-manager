@@ -525,11 +525,11 @@ class ScriptedQRZAdapter(FakeQRZAdapter):
         return super().fetch_all()
 
 
-def run_batch(tmp_path, monkeypatch, count, *, status="N", **script):
+def run_batch(tmp_path, monkeypatch, count, *, status="N", lotw="N", **script):
     monkeypatch.setattr(EqslQrzSyncService, "INTER_QSO_DELAY_SECONDS", 0)
     clock = FakeClock()
     monkeypatch.setattr(eqsl_qrz_sync_service, "time", clock)
-    rows = [qrz(f"K{i}AA", f"{i % 24:02d}:00:00", str(800 + i), status=status) for i in range(count)]
+    rows = [qrz(f"K{i}AA", f"{i % 24:02d}:00:00", str(800 + i), status=status, lotw_received=lotw) for i in range(count)]
     cards = [eqsl(f"K{i}AA", f"{i % 24:02d}:00:30", "20260913") for i in range(count)]
     fake = ScriptedQRZAdapter(rows, clock=clock, **script)
     return fake, build_service(tmp_path, rows, cards, adapter_factory=lambda _creds: fake)
@@ -608,6 +608,17 @@ def test_a_status_that_comes_back_does_not_hold_the_run(tmp_path: Path, monkeypa
     assert result["updated"] == 22
     assert result["held_confirmed"] == [] and result["confirmation_lost"] == []
     assert [len(block) for block in fake.blocks] == [1, 3, 17, 1]
+
+
+def test_lotw_confirmed_qsos_are_always_written(tmp_path: Path, monkeypatch):
+    """The LoTW mark stays, so a lost QRZ star is reported and never blocks."""
+    every = [str(800 + i) for i in range(30)]
+    fake, service = run_batch(tmp_path, monkeypatch, 30, status="C", lotw="Y", drops_status=every)
+    result = service.apply(confirm=True)
+    assert result["updated"] == 30 and result["held_confirmed"] == []
+    assert len(result["confirmation_lost"]) == 30
+    assert all(row["lotw"] for row in result["confirmation_lost"])
+    assert [len(block) for block in fake.blocks] == [1, 3, 20, 6]
 
 
 def test_real_losses_still_hold_the_run_after_others_recovered(tmp_path: Path, monkeypatch):

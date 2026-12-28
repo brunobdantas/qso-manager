@@ -98,6 +98,10 @@ export function EqslRoutine({ onError }) {
         {last && !last.turned_off && !last.will_retry && (
           <span>
             Última vez: {dt(last.at)}, {fmt(last.updated)} atualizado(s).
+            {!!last.stars_lost &&
+              ' ' +
+                fmt(last.stars_lost) +
+                ' perderam a estrela do QRZ; a confirmação do LoTW continua.'}
           </span>
         )}
       </div>

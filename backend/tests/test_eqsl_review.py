@@ -311,6 +311,13 @@ def test_routine_turns_itself_off_when_something_is_unusual(routine, service):
     assert routine(service)["started"] is False
 
 
+def test_routine_stays_on_when_only_a_star_was_lost(routine):
+    EqslAutoRoutine.configure(True, 24)
+    outcome = routine(RoutineService(confirmation_lost=[{"call": "K1AA", "lotw": True}]))
+    assert outcome["stars_lost"] == 1 and outcome["turned_off"] is None
+    assert EqslAutoRoutine.settings()["enabled"] is True
+
+
 def test_routine_retries_a_failed_download_and_then_stops(routine):
     service = RoutineService(plan_error="connection timeout")
     EqslAutoRoutine.configure(True, 24)
