@@ -43,7 +43,7 @@ import {
   testProvider,
 } from './providers.js'
 
-const VERSION = '2.0.5'
+const VERSION = '2.0.6'
 const KEYS = [
   'QRZ',
   'WRL',
