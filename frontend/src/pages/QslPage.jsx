@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   Badge,
   Button,
@@ -9,6 +9,7 @@ import {
 } from '../components/ui.jsx'
 import { api } from '../lib/api.ts'
 import { dt, fmt } from '../lib/format.ts'
+import { routeParams } from '../lib/route.ts'
 import { confirmAction } from '../lib/confirm.ts'
 import { QslProposals } from '../components/QslProposals.jsx'
 import { SkeletonRows } from '../components/Skeleton.tsx'
@@ -23,6 +24,20 @@ export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
       ? v.slice(6, 8) + '/' + v.slice(4, 6) + '/' + v.slice(0, 4)
       : value || '—'
   }
+
+  const card = useRef(null)
+  // Coming from the Painel, the sources were just read: show the local plan.
+  useEffect(() => {
+    if (routeParams()[0] !== 'revisar') return
+    setSyncBusy('check')
+    card.current?.scrollIntoView?.({ block: 'start' })
+    api('/api/product/qsl/eqsl-qrz/plan')
+      .then(setSyncPlan)
+      .catch((e) => setGlobalMessage('Erro: ' + e.message))
+      .finally(() => setSyncBusy(''))
+    // Only when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   async function analyzeEqslQrz() {
     setSyncBusy('plan')
@@ -129,6 +144,7 @@ export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
           <b>{fmt(s.date_conflicts)}</b>
         </div>
       </div>
+      <div ref={card} className="u-anchor" />{' '}
       <Card
         title="eQSL → QRZ"
         subtitle="Sincronização segura das confirmações recebidas. Atualiza somente eQSL recebido e a data de recebimento no QRZ."
@@ -147,7 +163,9 @@ export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
           <Button disabled={!!syncBusy} onClick={analyzeEqslQrz}>
             {syncBusy === 'plan'
               ? 'Atualizando fontes…'
-              : 'Atualizar fontes e analisar'}
+              : syncBusy === 'check'
+                ? 'Conferindo…'
+                : 'Atualizar fontes e analisar'}
           </Button>
         </div>
         {syncPlan && (

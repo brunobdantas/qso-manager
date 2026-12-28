@@ -36,3 +36,17 @@ export function useHashRoute<T extends string>(
 
   return [route, navigate]
 }
+
+// Extra segments select something inside an area: #/tools/award/excluded.
+export function routeParams(): string[] {
+  return window.location.hash
+    .replace(/^#\/?/, '')
+    .split('?')[0]
+    .split('/')
+    .slice(1)
+}
+
+export function openRoute(path: string): void {
+  window.location.hash = '/' + path
+  window.scrollTo?.(0, 0)
+}

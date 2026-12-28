@@ -1,6 +1,7 @@
 import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render as mount, screen, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import {
   Overview,
@@ -8,6 +9,19 @@ import {
   issueBreakdown,
   sourceState,
 } from '../Overview.jsx'
+
+vi.mock('../../lib/api.ts', async (original) => ({
+  ...(await original()),
+  api: vi.fn(async () => ({
+    eqsl_qrz: { ready: true, safe_updates: 0 },
+    master: { ready: true, up_to_date: true, last_export: null },
+  })),
+}))
+
+const render = (ui) =>
+  mount(
+    <QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>,
+  )
 
 const boot = {
   dashboard: { summary: { reference_qsos: 12480, multi_source: 11002 } },
@@ -87,6 +101,9 @@ describe('Painel', () => {
     expect(
       screen.getByRole('heading', { name: 'Seu log tem 3 casos para revisar' }),
     ).toBeVisible()
+    expect(
+      screen.getByRole('heading', { name: 'Rotina de hoje' }),
+    ).toBeVisible()
     expect(screen.getByText(/1 de 2 fontes prontas/)).toBeVisible()
     const kpis = screen.getByRole('region', { name: 'Resumo' })
     expect(within(kpis).getByText('12.480')).toBeVisible()
@@ -127,12 +144,10 @@ describe('Painel', () => {
     expect(navigate).toHaveBeenCalledWith('sources')
   })
 
-  it('starts a sync from the header', async () => {
+  it('starts a sync from the routine', async () => {
     const syncAll = vi.fn()
     render(<Overview boot={boot} navigate={vi.fn()} syncAll={syncAll} />)
-    await userEvent.click(
-      screen.getByRole('button', { name: /Atualizar tudo/ }),
-    )
+    await userEvent.click(screen.getByRole('button', { name: 'Atualizar' }))
     expect(syncAll).toHaveBeenCalledOnce()
   })
 })

@@ -781,6 +781,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/product/award-master/snapshot/items': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Award Master Snapshot Items */
+    get: operations['award_master_snapshot_items_api_product_award_master_snapshot_items_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/product/award-master/snapshot/preview': {
     parameters: {
       query?: never
@@ -1029,6 +1046,26 @@ export interface paths {
     }
     /** Eqsl Qrz Plan */
     get: operations['eqsl_qrz_plan_api_product_qsl_eqsl_qrz_plan_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/product/routine': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Routine
+     * @description Pending work of the daily routine. Reads local snapshots only.
+     */
+    get: operations['routine_api_product_routine_get']
     put?: never
     post?: never
     delete?: never
@@ -3992,6 +4029,43 @@ export interface operations {
       }
     }
   }
+  award_master_snapshot_items_api_product_award_master_snapshot_items_get: {
+    parameters: {
+      query?: {
+        kind?: string
+        q?: string
+        band?: string
+        mode?: string
+        reason?: string
+        limit?: number
+        offset?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   award_master_snapshot_preview_api_product_award_master_snapshot_preview_post: {
     parameters: {
       query?: never
@@ -4459,6 +4533,26 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  routine_api_product_routine_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
         }
       }
     }

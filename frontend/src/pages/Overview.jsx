@@ -1,5 +1,6 @@
 import React from 'react'
 import { ArrowRight, RefreshCw } from 'lucide-react'
+import { DailyRoutine } from '../components/DailyRoutine.jsx'
 import { SyncProgress } from '../components/SyncProgress.jsx'
 import { Button, Empty } from '../components/ui.jsx'
 import { dt, fmt, sourceCountLabel } from '../lib/format.ts'
@@ -59,36 +60,32 @@ export function Overview({ boot, navigate, syncAll, busy, syncJob }) {
         <div>
           <small>{today()}</small>
           <h1>
-            {ready ? headline(total) : 'Conecte suas fontes para começar'}
+            {ready ? 'Rotina de hoje' : 'Conecte suas fontes para começar'}
           </h1>
-          <p>
-            {!ready
-              ? 'Configure o QRZ e os outros logbooks em Fontes para consolidar seus QSOs.'
-              : total
-                ? breakdown
-                : 'Nenhuma ausência, divergência ou duplicidade nas fontes ativas.'}
-            {' · '}
-            {fmt(ready)} de {fmt(scoped.length)} fontes prontas
-          </p>
+          {!ready && (
+            <p>
+              Configure o QRZ e os outros logbooks em Fontes para consolidar
+              seus QSOs.
+            </p>
+          )}
         </div>
-        <div className="u-dash-actions">
-          <Button kind="secondary" disabled={busy} onClick={syncAll}>
-            <RefreshCw size={16} aria-hidden="true" />
-            {busy ? 'Atualizando…' : 'Atualizar tudo'}
-          </Button>
-          {ready ? (
-            <Button onClick={() => navigate('inbox')}>
-              Revisar casos
-              <ArrowRight size={16} aria-hidden="true" />
+        {!ready && (
+          <div className="u-dash-actions">
+            <Button kind="secondary" disabled={busy} onClick={syncAll}>
+              <RefreshCw size={16} aria-hidden="true" />
+              {busy ? 'Atualizando…' : 'Atualizar tudo'}
             </Button>
-          ) : (
             <Button onClick={() => navigate('sources')}>
               Configurar fontes
               <ArrowRight size={16} aria-hidden="true" />
             </Button>
-          )}
-        </div>
+          </div>
+        )}
       </section>
+
+      {ready > 0 && (
+        <DailyRoutine status={boot.status} syncAll={syncAll} busy={busy} />
+      )}
 
       {syncJob && <SyncProgress job={syncJob} />}
 
@@ -118,7 +115,7 @@ export function Overview({ boot, navigate, syncAll, busy, syncJob }) {
       <div className="u-dash-grid">
         <section className="u-dash-card">
           <header>
-            <h2>Casos prioritários</h2>
+            <h2>{headline(total)}</h2>
             {total > 0 && (
               <button className="u-link" onClick={() => navigate('inbox')}>
                 Ver {total === 1 ? 'o caso' : `os ${fmt(total)}`}
@@ -155,7 +152,9 @@ export function Overview({ boot, navigate, syncAll, busy, syncJob }) {
 
         <section className="u-dash-card">
           <header>
-            <h2>Fontes</h2>
+            <h2>
+              {fmt(ready)} de {fmt(scoped.length)} fontes prontas
+            </h2>
             <button className="u-link" onClick={() => navigate('sources')}>
               Gerenciar
             </button>

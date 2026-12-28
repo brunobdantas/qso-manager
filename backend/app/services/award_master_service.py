@@ -297,15 +297,19 @@ class AwardMasterService:
             },
         }
 
-    def certified_export(
-        self, qrz_content: str, lotw_content: str, clublog_content: Optional[str] = None
-    ) -> Dict[str, Any]:
-        result = self.build(qrz_content, lotw_content, clublog_content)
+    @staticmethod
+    def require_safe(result: Dict[str, Any]) -> None:
         if not result["report"]["safe_to_export"]:
             raise AwardMasterError(
                 "O Master ADIF exige revisão: há regressão crítica de cobertura, conflito crítico "
                 "ou pareamento ambíguo. Nenhum arquivo certificado foi gerado."
             )
+
+    def certified_export(
+        self, qrz_content: str, lotw_content: str, clublog_content: Optional[str] = None
+    ) -> Dict[str, Any]:
+        result = self.build(qrz_content, lotw_content, clublog_content)
+        self.require_safe(result)
         return result
 
 
@@ -365,11 +369,7 @@ class AwardMasterService:
         snapshots: Optional[CloudSnapshotStore] = None,
     ) -> Dict[str, Any]:
         result = self.build_from_snapshots(snapshots)
-        if not result["report"]["safe_to_export"]:
-            raise AwardMasterError(
-                "O Master ADIF exige revisão: há regressão crítica de cobertura, conflito crítico "
-                "ou pareamento ambíguo. Nenhum arquivo certificado foi gerado."
-            )
+        self.require_safe(result)
         return result
 
     def audit_csv(self, payload: Dict[str, Any]) -> str:

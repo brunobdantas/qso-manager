@@ -15,6 +15,7 @@ from ..adapters.cloud_logs import CloudProviderError, records_to_adif
 from ..adif.parser import ADIFParser
 from ..core.version import __version__
 from .eqsl_qrz_sync_service import EqslQrzSyncService
+from .award_master_session import AwardMasterSession
 from .bootstrap_cache_service import BootstrapCache
 from .qso_manager_workspace import QSOManagerWorkspace
 from .source_scope_store import SourceScopeStore
@@ -205,6 +206,25 @@ class ProductService(OnlineService):
             self.sync("QRZ")
             self.sync("EQSL_INBOX")
         return self._eqsl_qrz_service().plan()
+
+    _routine_eqsl_cache = None
+
+    def routine(self) -> Dict[str, Any]:
+        """What is left to do today, from the local snapshots."""
+        rows = [self.snapshots.summary(p) for p in ("QRZ", "EQSL_INBOX")]
+        key = [str(self.snapshots.root.resolve())] + [
+            (r.get("provider"), r.get("downloaded_at"), r.get("records", 0)) for r in rows
+        ]
+        cached = ProductService._routine_eqsl_cache
+        if cached is None or cached[0] != key:
+            ready = all(r.get("records", 0) > 0 for r in rows)
+            summary = self.eqsl_qrz_plan()["summary"] if ready else {}
+            cached = (key, {"ready": ready, "safe_updates": int(summary.get("safe_updates") or 0)})
+            ProductService._routine_eqsl_cache = cached
+        return {
+            "eqsl_qrz": dict(cached[1]),
+            "master": AwardMasterSession(self.snapshots).state(),
+        }
 
     def eqsl_qrz_apply(self, confirm: bool = False, limit: int = 500) -> Dict[str, Any]:
         """Apply the strict eQSL -> QRZ plan; dry-run unless confirm=True."""
