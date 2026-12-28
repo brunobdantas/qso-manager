@@ -32,6 +32,7 @@ class CloudHubService:
         self.credentials = credentials or CredentialStore()
         self.snapshots = snapshots or CloudSnapshotStore()
         self.comparator = ADIFComparisonService()
+        self._batch_backups: Dict[str, Any] = {}
 
     def status(self) -> Dict[str, Any]:
         providers = []
@@ -241,6 +242,19 @@ class CloudHubService:
         row = rows[index]
         return {"provider": provider, "index": index, "external_id": self._external_id(provider, row), "record": row}
 
+    def _backup(self, provider: str, batch: bool):
+        """Copy the snapshot before a write; a batch needs only one copy.
+
+        Within a batch the local snapshot does not change until the end, so
+        copying it again for every QSO would only fill the disk.
+        """
+        if batch and provider in self._batch_backups:
+            return self._batch_backups[provider]
+        saved = self.snapshots.backup(provider)
+        if batch:
+            self._batch_backups[provider] = saved
+        return saved
+
     def publish(
         self,
         source: str,
@@ -258,7 +272,7 @@ class CloudHubService:
         if target not in self.REMOTE_PROVIDERS or not PROVIDERS[target].capabilities.get("add"):
             raise CloudProviderError(f"{target} does not support add")
         row = self.record(source, index)["record"]
-        backup = self.snapshots.backup(target)
+        backup = self._backup(target, defer_snapshot)
         with adapter_for(target, self._credentials(target)) as adapter:
             result = adapter.add_qso(row)
             verification = None
@@ -294,7 +308,7 @@ class CloudHubService:
         external_id = item.get("external_id")
         if capabilities.get("requires_external_id") and not external_id:
             raise CloudProviderError(f"{provider} record has no stable external id")
-        backup = self.snapshots.backup(provider)
+        backup = self._backup(provider, defer_snapshot)
         with adapter_for(provider, self._credentials(provider)) as adapter:
             result = adapter.update_qso(external_id or "", changes, record=item["record"])
         patch = {"op": "update", "index": index, "changes": dict(changes)} if provider == "HRDLOG" else None
@@ -318,7 +332,7 @@ class CloudHubService:
             raise CloudProviderError(f"{provider} remote delete is intentionally unavailable")
         if not confirm:
             return {"dry_run": True, "provider": provider, "qso": item}
-        backup = self.snapshots.backup(provider)
+        backup = self._backup(provider, defer_snapshot)
         with adapter_for(provider, self._credentials(provider)) as adapter:
             result = adapter.delete_qso(item.get("external_id") or "", record=item["record"])
         patch = {"op": "delete", "index": index} if provider == "HRDLOG" else None
