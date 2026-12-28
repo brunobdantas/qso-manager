@@ -5,9 +5,14 @@
 [![Integrations](https://github.com/brunobdantas/qso-manager/actions/workflows/release3-integrations.yml/badge.svg)](https://github.com/brunobdantas/qso-manager/actions/workflows/release3-integrations.yml)
 [![Windows](https://github.com/brunobdantas/qso-manager/actions/workflows/release4-windows-installer.yml/badge.svg)](https://github.com/brunobdantas/qso-manager/actions/workflows/release4-windows-installer.yml)
 
-**PU2BRU QSO Manager v2.0.8** é um gerenciador local-first para radioamadorismo que consolida, compara e reconcilia QSOs entre múltiplos logbooks, com foco em integridade de dados e escritas remotas auditáveis.
+**PU2BRU QSO Manager v2.0.9** é um gerenciador local-first para radioamadorismo que consolida, compara e reconcilia QSOs entre múltiplos logbooks, com foco em integridade de dados e escritas remotas auditáveis.
 
-> **Status:** Windows 11 é o alvo de produção da v2.0.8. O aplicativo Android é um companion em preview e não executa as rotinas remotas de CRUD.
+> **Status:** Windows 11 é o alvo de produção da v2.0.9. O aplicativo Android é um companion em preview e não executa as rotinas remotas de CRUD.
+
+## Melhorias v2.0.9 — usabilidade
+
+- QSL e Awards abre sem esperar a lista inteira, e a Conciliação filtra o log todo.
+- O Log guarda os filtros e ganha linhas compactas; Esc fecha as janelas.
 
 ## Correção v2.0.8 — segurança e confiança na sincronização
 

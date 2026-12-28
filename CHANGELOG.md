@@ -48,6 +48,16 @@
 
 # Changelog
 
+## [2.0.9] - 2026-12-28
+
+### Usabilidade
+
+- QSL e Awards: a lista de confirmações é carregada em páginas de 50, com filtro por eQSL ou LoTW. Antes a tela baixava 52 MB e desenhava mais de dez mil linhas.
+- Conciliação: os filtros valem para a fila inteira, e o contador e a lista mostram o mesmo número. As fontes são comparadas com o QRZ, e "07" e "+07" contam como o mesmo RST. Só os campos que diferem ficam destacados.
+- Log: os filtros são mantidos ao trocar de área, com "Limpar filtros" e "Linhas compactas".
+- As janelas fecham com Esc e devolvem o foco para onde ele estava.
+- Nenhum texto menor que 12 px; termos técnicos em português.
+
 ## [2.0.8] - 2026-12-28
 
 ### Segurança e confiança na sincronização
