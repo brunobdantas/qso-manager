@@ -1082,20 +1082,19 @@ def test_zones_the_grid_rules_out_are_omitted():
     assert "CQZ" not in rows["VA2WM"] and rows["VO2AA"]["CQZ"] == "2"
 
 
-def test_calls_ultimateaac_cannot_read_are_left_out_and_audited():
+def test_calls_ultimateaac_cannot_read_stay_in_the_master():
     log = adif(
         zone_qso("W1AW/7OR", DXCC="291", STATE="OR"),
-        zone_qso("W1AW/4FL", DXCC="291", STATE="FL"),
         zone_qso("KM6RM", DXCC="291", STATE="FL", GRIDSQUARE="EL87"),
-        # The same call from another country is readable.
-        zone_qso("K2IDA", DXCC="291", STATE="NJ"),
+        zone_qso("K2IDA", DXCC="202", GRIDSQUARE="FK68"),
     )
 
     result = AwardMasterService().certified_export(log, log)
+    rows = master_fields(result)
 
-    assert set(master_fields(result)) == {"W1AW/4FL", "K2IDA"}
-    assert result["report"]["merge"]["unreadable_calls_excluded"] == 2
-    assert "W1AW/7OR" in AwardMasterService().audit_csv(result)
+    assert set(rows) == {"W1AW/7OR", "KM6RM", "K2IDA"}
+    assert rows["W1AW/7OR"]["STATE"] == "OR"
+    assert result["audit"]["excluded"] == []
 
 
 def test_grid6_table():

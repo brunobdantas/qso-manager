@@ -5,14 +5,18 @@
 [![Integrations](https://github.com/brunobdantas/qso-manager/actions/workflows/release3-integrations.yml/badge.svg)](https://github.com/brunobdantas/qso-manager/actions/workflows/release3-integrations.yml)
 [![Windows](https://github.com/brunobdantas/qso-manager/actions/workflows/release4-windows-installer.yml/badge.svg)](https://github.com/brunobdantas/qso-manager/actions/workflows/release4-windows-installer.yml)
 
-**PU2BRU QSO Manager v2.0.6** é um gerenciador local-first para radioamadorismo que consolida, compara e reconcilia QSOs entre múltiplos logbooks, com foco em integridade de dados e escritas remotas auditáveis.
+**PU2BRU QSO Manager v2.0.7** é um gerenciador local-first para radioamadorismo que consolida, compara e reconcilia QSOs entre múltiplos logbooks, com foco em integridade de dados e escritas remotas auditáveis.
 
-> **Status:** Windows 11 é o alvo de produção da v2.0.6. O aplicativo Android é um companion em preview e não executa as rotinas remotas de CRUD.
+> **Status:** Windows 11 é o alvo de produção da v2.0.7. O aplicativo Android é um companion em preview e não executa as rotinas remotas de CRUD.
+
+## Correção v2.0.7 — nenhum indicativo fica fora do Master
+
+- Os QSOs com indicativos que o UltimateAAC não reconhece, como W1AW/7OR, voltam a ser exportados. O programa mostra um aviso para eles.
 
 ## Correção v2.0.6 — estado confirmado e grid no Master
 
 - Quando o LoTW confirma um estado e o grid de 6 caracteres fica em outro, o Master mantém o estado e reduz ou omite o grid.
-- Zonas impossíveis para o grid e indicativos que o UltimateAAC não reconhece ficam de fora, com registro na auditoria.
+- Zonas impossíveis para o grid ficam de fora, com registro na auditoria.
 
 ## Correção v2.0.5 — estado e grid no Master
 
