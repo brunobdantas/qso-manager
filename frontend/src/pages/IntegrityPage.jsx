@@ -10,8 +10,22 @@ import {
 import { api } from '../lib/api.ts'
 import { dt, fmt } from '../lib/format.ts'
 import { confirmAction } from '../lib/confirm.ts'
+import { coverageLabel } from '../lib/labels.ts'
+import { providerName } from '../lib/format.ts'
+import { useDialog } from '../lib/useDialog.js'
 
-export function IntegrityPage({ embedded = false }) {
+function DecisionBox({ onClose, children }) {
+  const dialog = useDialog(onClose)
+  return (
+    <div className="u-modal-bg">
+      <div className="u-modal" aria-label="Registrar decisão" {...dialog}>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function IntegrityPage({ embedded = false, reviewQsos }) {
   const [tab, setTab] = useState('cases'),
     [data, setData] = useState(null),
     [qsl, setQsl] = useState(null)
@@ -277,8 +291,12 @@ export function IntegrityPage({ embedded = false }) {
               <b>{fmt(summary.reference_records)}</b>
             </div>
             <div>
-              <span>Casos para revisão</span>
-              <b>{fmt(summary.review_cases)}</b>
+              <span>QSOs para revisar</span>
+              <b>{fmt(reviewQsos ?? summary.review_cases)}</b>
+              <small>
+                {fmt(summary.review_cases)} diferenças, contando cada campo e
+                logbook
+              </small>
             </div>
             <div>
               <span>Ausências</span>
@@ -293,7 +311,7 @@ export function IntegrityPage({ embedded = false }) {
             {Object.entries(metrics).map(([p, m]) => (
               <Card
                 key={p}
-                title={p}
+                title={providerName(p)}
                 subtitle={statusLabel[m.state] || m.state}
                 action={
                   <Badge
@@ -309,7 +327,7 @@ export function IntegrityPage({ embedded = false }) {
                   >
                     {m.scope === 'OUT_OF_SCOPE'
                       ? 'ignorado'
-                      : m.coverage || 'Cobertura desconhecida'}
+                      : coverageLabel(m.coverage)}
                   </Badge>
                 }
               >
@@ -637,47 +655,45 @@ export function IntegrityPage({ embedded = false }) {
             </Button>
           </div>
           {decision && (
-            <div className="u-modal-bg">
-              <div className="u-modal">
-                <div className="u-modal-title">
-                  <div>
-                    <small>DECISÃO AUDITÁVEL</small>
-                    <h2>
-                      {decision.call} · {decision.provider}
-                    </h2>
-                  </div>
-                  <button onClick={() => setDecision(null)}>×</button>
+            <DecisionBox onClose={() => setDecision(null)}>
+              <div className="u-modal-title">
+                <div>
+                  <small>DECISÃO AUDITÁVEL</small>
+                  <h2>
+                    {decision.call} · {decision.provider}
+                  </h2>
                 </div>
-                <Notice>
-                  Esta decisão registra a revisão; não exclui nem modifica QSOs
-                  remotamente.
-                </Notice>
-                <p>{decision.reason}</p>
-                <div className="u-fields">
-                  <label>
-                    <span>Justificativa</span>
-                    <textarea
-                      rows={4}
-                      value={decisionReason}
-                      onChange={(e) => setDecisionReason(e.target.value)}
-                    />
-                  </label>
-                </div>
-                <div className="u-modal-actions">
-                  <Button kind="secondary" onClick={() => setDecision(null)}>
-                    Cancelar
-                  </Button>
-                  <Button
-                    disabled={
-                      busy === 'decision' || decisionReason.trim().length < 5
-                    }
-                    onClick={saveDecision}
-                  >
-                    Salvar decisão
-                  </Button>
-                </div>
+                <button onClick={() => setDecision(null)}>×</button>
               </div>
-            </div>
+              <Notice>
+                Esta decisão registra a revisão; não exclui nem modifica QSOs
+                remotamente.
+              </Notice>
+              <p>{decision.reason}</p>
+              <div className="u-fields">
+                <label>
+                  <span>Justificativa</span>
+                  <textarea
+                    rows={4}
+                    value={decisionReason}
+                    onChange={(e) => setDecisionReason(e.target.value)}
+                  />
+                </label>
+              </div>
+              <div className="u-modal-actions">
+                <Button kind="secondary" onClick={() => setDecision(null)}>
+                  Cancelar
+                </Button>
+                <Button
+                  disabled={
+                    busy === 'decision' || decisionReason.trim().length < 5
+                  }
+                  onClick={saveDecision}
+                >
+                  Salvar decisão
+                </Button>
+              </div>
+            </DecisionBox>
           )}
         </>
       )}

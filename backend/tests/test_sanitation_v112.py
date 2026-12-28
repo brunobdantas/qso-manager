@@ -235,3 +235,63 @@ def test_source_counters_explain_real_missing_extra_and_unclassifiable_records(t
     assert workspace.query(provider="QRZ", missing_in="EQSL")["total"] == c["missing"]
     service.set_source_scope("EQSL", "OUT_OF_SCOPE")
     assert "EQSL" not in workspace.options()["source_counts"]
+
+
+def test_differences_are_measured_against_qrz(tmp_path):
+    service = _service(tmp_path)
+    full = {"coverage": "API_FULL_SYNC"}
+    # QRZ has no grid: WRL and Club Log disagreeing with each other is not
+    # something to fix against the reference.
+    service.snapshots.save("QRZ", [_qso(), _qso("K2ABC", STATE="WI")], full)
+    service.snapshots.save("WRL", [_qso(GRIDSQUARE="FN31"), _qso("K2ABC", STATE="CT")], full)
+    service.snapshots.save("CLUBLOG", [_qso(GRIDSQUARE="EN10"), _qso("K2ABC")], full)
+    QSOManagerWorkspace.invalidate_cache()
+    issues = service.issues()
+    assert [(x["call"], x["difference_fields"]) for x in issues["items"]] == [("K2ABC", ["STATE"])]
+    report = IntegrityService(
+        workspace=QSOManagerWorkspace(hub=service.hub), store=IntegrityStore(tmp_path),
+    ).report()
+    assert {x["call"] for x in report["items"]} == {"K2ABC"}
+
+
+def test_same_signal_report_written_differently_is_not_a_difference(tmp_path):
+    service = _service(tmp_path)
+    full = {"coverage": "API_FULL_SYNC"}
+    service.snapshots.save("QRZ", [_qso(RST_SENT="07"), _qso("K2ABC", RST_SENT="07")], full)
+    service.snapshots.save("WRL", [_qso(RST_SENT="+07"), _qso("K2ABC", RST_SENT="-07")], full)
+    QSOManagerWorkspace.invalidate_cache()
+    assert [x["call"] for x in service.issues()["items"]] == ["K2ABC"]
+    report = IntegrityService(
+        workspace=QSOManagerWorkspace(hub=service.hub), store=IntegrityStore(tmp_path),
+    ).report()
+    assert [(x["reference_value"], x["provider_value"]) for x in report["items"]] == [("07", "-07")]
+
+
+def test_issue_filters_apply_before_paging(tmp_path):
+    service = _service(tmp_path)
+    full = {"coverage": "API_FULL_SYNC"}
+    recent = [_qso(f"K{i}NEW", f"1{i}:00:00", STATE="WI") for i in range(5)]
+    service.snapshots.save("QRZ", recent + [_qso("K9OLD", "01:00:00")], full)
+    service.snapshots.save("WRL", [{**x, "STATE": "CT"} for x in recent], full)
+    QSOManagerWorkspace.invalidate_cache()
+    missing = service.issues(limit=2, kind="MISSING")
+    assert [x["call"] for x in missing["items"]] == ["K9OLD"]
+    assert missing["filtered_total"] == 1 and missing["truncated"] is False
+    assert missing["total"] == 6 and missing["counts"]["missing"] == 1
+    page = service.issues(limit=2, offset=4, kind="DIFFERENCE")
+    assert len(page["items"]) == 1 and page["filtered_total"] == 5
+    assert [x["call"] for x in service.issues(q="k3")["items"]] == ["K3NEW"]
+
+
+def test_qsl_page_is_light_and_follows_the_snapshots(tmp_path):
+    service = _service(tmp_path)
+    log = [_qso(f"K{i}ABC", f"1{i}:00:00") for i in range(3)]
+    service.snapshots.save("QRZ", log)
+    service.snapshots.save("LOTW", [{**x, "QSL_RCVD": "Y"} for x in log])
+    page = service.qsl_page(limit=2)
+    assert page["proposals_total"] == 3 and len(page["proposals"]) == 2
+    assert "confirmation_matrix" not in page and "matches" not in page["proposals"][0]
+    assert len(service.qsl_page(limit=2, offset=2)["proposals"]) == 1
+    assert service.qsl_page(service="EQSL")["proposals_total"] == 0
+    service.snapshots.save("LOTW", [{**log[0], "QSL_RCVD": "Y"}])
+    assert service.qsl_page()["proposals_total"] == 1

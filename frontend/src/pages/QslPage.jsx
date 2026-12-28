@@ -10,6 +10,7 @@ import {
 import { api } from '../lib/api.ts'
 import { dt, fmt } from '../lib/format.ts'
 import { confirmAction } from '../lib/confirm.ts'
+import { QslProposals } from '../components/QslProposals.jsx'
 import { SkeletonRows } from '../components/Skeleton.tsx'
 
 export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
@@ -256,27 +257,7 @@ export function QslPage({ qsl, onRefresh, onChanged, setGlobalMessage }) {
           </Empty>
         )
       ) : (
-        <div className="u-qsl-list">
-          {(qsl.proposals || []).map((p, i) => (
-            <article key={i}>
-              <div>
-                <h3>{p.qso?.call}</h3>
-                <p>
-                  {p.qso?.date} · {p.qso?.band} · {p.qso?.mode}
-                </p>
-              </div>
-              <Badge tone="ok">{p.service}</Badge>
-              <div>
-                <b>
-                  {Object.entries(p.changes || {})
-                    .map(([k, v]) => k + '=' + v)
-                    .join(' · ')}
-                </b>
-                <small>{p.reason}</small>
-              </div>
-            </article>
-          ))}
-        </div>
+        <QslProposals />
       )}
     </>
   )

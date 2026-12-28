@@ -72,13 +72,23 @@ def dashboard():
 
 
 @router.get("/issues")
-def issues(limit: int = Query(default=250, ge=1, le=1000)):
-    return _run(lambda: ProductService().issues(limit=limit))
+def issues(
+    limit: int = Query(default=250, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+    kind: str = "",
+    q: str = "",
+):
+    return _run(lambda: ProductService().issues(limit=limit, offset=offset, kind=kind, q=q))
 
 
 @router.get("/qsl")
-def qsl():
-    return _run(lambda: ProductService().qsl_analysis())
+def qsl(
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    service: str = "",
+    q: str = "",
+):
+    return _run(lambda: ProductService().qsl_page(limit=limit, offset=offset, service=service, q=q))
 
 
 @router.get("/export/reference")

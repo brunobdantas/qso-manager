@@ -394,7 +394,58 @@ class OnlineService:
         result["ready"] = True
         return result
 
-    def issues(self, limit: int = 100, qsl_result: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    # The full analysis takes seconds on a large log; keep the last result while
+    # the snapshots it came from are unchanged.
+    _qsl_lock = threading.RLock()
+    _qsl_cache: Optional[tuple] = None
+
+    def qsl_page(self, limit: int = 100, offset: int = 0, service: str = "", q: str = "") -> Dict[str, Any]:
+        """QSL analysis for the UI: the summary plus one page of proposals."""
+        signature = [str(self.snapshots.root.resolve())]
+        for provider in ("QRZ", "EQSL_INBOX", "LOTW"):
+            try:
+                stat = self.snapshots._path(provider).stat()
+                signature.append((provider, stat.st_mtime_ns, stat.st_size))
+            except FileNotFoundError:
+                signature.append((provider, None, None))
+        with OnlineService._qsl_lock:
+            cached = OnlineService._qsl_cache
+            if cached is None or cached[0] != signature:
+                result = self.qsl_analysis()
+                cached = (signature, {
+                    "ready": result.get("ready"),
+                    "summary": result.get("summary") or {},
+                    "proposals": [
+                        {k: v for k, v in item.items() if k != "matches"}
+                        for item in result.get("proposals") or []
+                    ],
+                })
+                OnlineService._qsl_cache = cached
+        analysis = cached[1]
+        service, q = service.strip().upper(), q.strip().upper()
+        rows = [
+            item for item in analysis["proposals"]
+            if (not service or item.get("service") == service)
+            and (not q or q in str((item.get("qso") or {}).get("call") or "").upper())
+        ]
+        offset = max(0, int(offset))
+        limit = max(1, min(int(limit), 500))
+        return {
+            "ready": analysis["ready"],
+            "summary": analysis["summary"],
+            "proposals": rows[offset:offset + limit],
+            "proposals_total": len(rows),
+            "offset": offset,
+        }
+
+    def issues(
+        self,
+        limit: int = 100,
+        qsl_result: Optional[Dict[str, Any]] = None,
+        offset: int = 0,
+        kind: str = "",
+        q: str = "",
+    ) -> Dict[str, Any]:
         rows, _ = self._workspace()._cached()
         active_logs = set(self._workspace().active_providers())
         configured_logs = {
@@ -442,6 +493,14 @@ class OnlineService:
                 "difference_fields": row.get("difference_fields") or [],
             })
         limit = max(1, min(int(limit), 1000))
+        offset = max(0, int(offset))
+        kind, q = kind.strip().upper(), q.strip().upper()
+        # Filter before paging: a rare kind must not depend on being recent.
+        selected = [
+            item for item in issues
+            if (not kind or kind in item["types"])
+            and (not q or q in str(item["call"] or "").upper())
+        ]
         qsl_detected = sum(1 for row in rows if row.get("confirmed"))
         return {
             "total": len(issues),
@@ -450,8 +509,10 @@ class OnlineService:
                 "informational": informational,
                 "qsl": qsl_detected,
             },
-            "items": issues[:limit],
-            "truncated": len(issues) > limit,
+            "filtered_total": len(selected),
+            "offset": offset,
+            "items": selected[offset:offset + limit],
+            "truncated": len(selected) > offset + limit,
             "definition": "Um item por QSO; QSL e diferenças somente informativas não entram nas pendências.",
         }
 

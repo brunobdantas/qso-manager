@@ -5,6 +5,7 @@ import { Badge, Button, Card, PageHead } from '../components/ui.jsx'
 import { api } from '../lib/api.ts'
 import { dt, fmt } from '../lib/format.ts'
 import { confirmAction } from '../lib/confirm.ts'
+import { sourceKindLabel } from '../lib/labels.ts'
 
 export function SourcesPage({
   status,
@@ -209,7 +210,7 @@ export function SourcesPage({
               <small>Atualizado: {dt(p.snapshot?.downloaded_at)}</small>
             </div>
             <div className="u-source-tags">
-              <Badge>{p.source_kind}</Badge>
+              <Badge>{sourceKindLabel(p.source_kind)}</Badge>
               <Badge tone={p.participates === false ? 'neutral' : 'ok'}>
                 {p.participates === false
                   ? 'fora do escopo'
