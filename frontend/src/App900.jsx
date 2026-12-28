@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Search } from 'lucide-react'
 import { NavIcon, RefreshIcon } from './components/icons.jsx'
 import {
@@ -33,6 +34,7 @@ const navOf = (page) => (page === 'integrity' ? 'inbox' : page)
 
 export default function App900() {
   const [page, setPage] = useHashRoute(ROUTES, 'overview')
+  const queryClient = useQueryClient()
   const [boot, setBoot] = useState({
       status: { providers: [] },
       dashboard: { summary: {} },
@@ -48,6 +50,8 @@ export default function App900() {
     const b = await api('/api/product/bootstrap')
     setBoot(b)
     setIndexing(false)
+    // The Log, the queue and the QSL list come from the same snapshots.
+    queryClient.invalidateQueries()
     return b
   }
   useEffect(() => {
@@ -145,7 +149,8 @@ export default function App900() {
   }
   async function refreshIssues() {
     try {
-      const issues = await api('/api/product/issues?limit=500')
+      const issues = await api('/api/product/issues?limit=50')
+      queryClient.invalidateQueries({ queryKey: ['issues'] })
       setBoot((v) => ({ ...v, issues }))
     } catch (e) {
       setMessage('Erro: ' + e.message)
@@ -158,9 +163,10 @@ export default function App900() {
         qsl: { ...(v.qsl || {}), lazy: false, loading: true },
       }))
       const [qsl, issues] = await Promise.all([
-        api('/api/product/qsl'),
-        api('/api/product/issues?limit=500'),
+        api('/api/product/qsl?limit=1'),
+        api('/api/product/issues?limit=50'),
       ])
+      queryClient.invalidateQueries({ queryKey: ['qsl-proposals'] })
       setBoot((v) => ({
         ...v,
         qsl: { ...qsl, lazy: false, loading: false },

@@ -2,11 +2,13 @@ import React, { useEffect, useState } from 'react'
 import { Badge, Notice } from './ui.jsx'
 import { api } from '../lib/api.ts'
 import { short } from '../lib/format.ts'
+import { useDialog } from '../lib/useDialog.js'
 import { Skeleton, SkeletonRows } from './Skeleton.tsx'
 
 export function QsoDrawer({ logicalId, onClose }) {
   const [data, setData] = useState(null),
     [msg, setMsg] = useState('')
+  const dialog = useDialog(onClose)
   useEffect(() => {
     let alive = true
     api('/api/product/log/' + encodeURIComponent(logicalId))
@@ -21,7 +23,7 @@ export function QsoDrawer({ logicalId, onClose }) {
       className="u-drawer-bg"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <aside className="u-drawer">
+      <aside className="u-drawer" aria-label="Detalhe do QSO" {...dialog}>
         <div className="u-drawer-head">
           <div>
             <small>DETALHE DO QSO</small>
@@ -32,7 +34,9 @@ export function QsoDrawer({ logicalId, onClose }) {
               </p>
             )}
           </div>
-          <button onClick={onClose}>×</button>
+          <button onClick={onClose} aria-label="Fechar">
+            ×
+          </button>
         </div>
         {msg && <Notice tone="error">{msg}</Notice>}
         {!data && !msg && <SkeletonRows rows={8} label="Carregando QSO" />}

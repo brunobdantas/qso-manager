@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Badge, Button, Empty, Notice, PageHead } from '../components/ui.jsx'
 import { api } from '../lib/api.ts'
 import { fmt, providerName } from '../lib/format.ts'
@@ -52,18 +52,6 @@ export function kindsOf(item) {
   return item.types || [item.type]
 }
 
-export function filterQueue(items, kind, search) {
-  const q = search.trim().toUpperCase()
-  return items.filter(
-    (x) =>
-      (kind === 'ALL' || kindsOf(x).includes(kind)) &&
-      (!q ||
-        String(x.call || '')
-          .toUpperCase()
-          .includes(q)),
-  )
-}
-
 // Rows for the side-by-side comparison: the identity fields plus every field
 // the reconciler flagged, one column per provider (missing ones included).
 export function comparisonRows(detail, item) {
@@ -86,16 +74,14 @@ export function comparisonRows(detail, item) {
       const values = providers.map((p) =>
         p in records ? (records[p]?.record?.[key] ?? '') : null,
       )
-      const present = values.filter((v) => v !== null)
-      if (present.every((v) => v === '')) return null
-      const distinct = new Set(
-        present.map((v) => String(v).trim().toUpperCase()),
-      )
+      if (values.every((v) => !v)) return null
       return {
         key,
         label,
         values,
-        differs: flagged.includes(key) || distinct.size > 1,
+        // Highlight only what the reconciler counts as a difference: a few
+        // seconds in TIME_ON or "15m" against "15M" is the same QSO.
+        differs: flagged.includes(key),
       }
     })
     .filter(Boolean)
@@ -195,16 +181,52 @@ function QueueDetail({ item, onOpenIntegrity }) {
   )
 }
 
+const PAGE_SIZE = 100
+
+export function queueQuery(kind, search, offset) {
+  const p = new URLSearchParams({
+    limit: String(PAGE_SIZE),
+    offset: String(offset),
+  })
+  if (kind !== 'ALL') p.set('kind', kind)
+  if (search) p.set('q', search)
+  return p.toString()
+}
+
+function useDebounced(value, delay = 200) {
+  const [debounced, setDebounced] = useState(value)
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(value), delay)
+    return () => clearTimeout(t)
+  }, [value, delay])
+  return debounced
+}
+
 function Queue({ issues, onRefresh, onOpenIntegrity }) {
   const [kind, setKind] = useState('ALL')
   const [search, setSearch] = useState('')
   const [selectedId, setSelectedId] = useState(null)
-  const items = useMemo(() => issues?.items || [], [issues])
   const counts = issues?.counts || {}
+  const term = useDebounced(search.trim())
+  // The server filters the whole log, so a rare kind is never hidden behind
+  // the most recent cases.
+  const queue = useInfiniteQuery({
+    queryKey: ['issues', kind, term],
+    queryFn: ({ pageParam }) =>
+      api('/api/product/issues?' + queueQuery(kind, term, pageParam)),
+    initialPageParam: 0,
+    getNextPageParam: (last) => {
+      const next = (last?.offset || 0) + (last?.items?.length || 0)
+      return last?.items?.length && next < last.filtered_total
+        ? next
+        : undefined
+    },
+  })
   const visible = useMemo(
-    () => filterQueue(items, kind, search),
-    [items, kind, search],
+    () => (queue.data?.pages || []).flatMap((p) => p?.items || []),
+    [queue.data],
   )
+  const found = queue.data?.pages?.[0]?.filtered_total || 0
   const selected =
     visible.find((x) => x.logical_id === selectedId) || visible[0] || null
 
@@ -265,17 +287,18 @@ function Queue({ issues, onRefresh, onOpenIntegrity }) {
           nome, QTH ou comentário ficaram fora da fila.
         </Notice>
       )}
-      {issues?.truncated && (
-        <Notice>
-          Mostrando os primeiros {fmt(items.length)} de {fmt(issues.total)}{' '}
-          itens. Resolva estes ou use a aba Integridade para ver todos.
-        </Notice>
-      )}
-      {!visible.length ? (
-        <Empty title="Fila limpa">
-          Nenhuma ocorrência neste filtro. Seus logbooks estão de acordo.
+      {queue.isError && <Notice tone="error">{queue.error.message}</Notice>}
+      {queue.isPending && <SkeletonRows rows={8} label="Carregando a fila" />}
+      {queue.isSuccess && !visible.length && (
+        <Empty
+          title={issues?.total ? 'Nenhum caso neste filtro' : 'Fila limpa'}
+        >
+          {issues?.total
+            ? 'Troque o tipo ou limpe a busca para ver os outros casos.'
+            : 'Seus logbooks estão de acordo.'}
         </Empty>
-      ) : (
+      )}
+      {visible.length > 0 && (
         <div className="u-rec">
           <ul className="u-rec-list" aria-label="Fila de conciliação">
             {visible.map((x) => (
@@ -299,6 +322,21 @@ function Queue({ issues, onRefresh, onOpenIntegrity }) {
                 </button>
               </li>
             ))}
+            <li className="u-more">
+              <span>
+                {fmt(visible.length)} de {fmt(found)}
+              </span>
+              {queue.hasNextPage && (
+                <Button
+                  kind="secondary"
+                  small
+                  disabled={queue.isFetchingNextPage}
+                  onClick={() => queue.fetchNextPage()}
+                >
+                  {queue.isFetchingNextPage ? 'Carregando…' : 'Mostrar mais'}
+                </Button>
+              )}
+            </li>
           </ul>
           {selected && (
             <QueueDetail
@@ -340,7 +378,7 @@ export function ReconcilePage({ tab, issues, onRefresh, navigate }) {
         </button>
       </div>
       {tab === 'integrity' ? (
-        <IntegrityPage embedded />
+        <IntegrityPage embedded reviewQsos={issues?.total} />
       ) : (
         <Queue
           issues={issues}

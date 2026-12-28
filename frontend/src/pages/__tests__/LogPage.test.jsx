@@ -137,4 +137,38 @@ describe('LogPage', () => {
     renderLog()
     expect(await screen.findByText('Nenhum QSO encontrado')).toBeVisible()
   })
+
+  it('keeps the filters after visiting another area, and clears them', async () => {
+    stub([{ items: rows(1), total: 1, page: 1, pages: 1 }])
+    const first = renderLog()
+    await userEvent.selectOptions(screen.getByLabelText('Banda'), '20M')
+    await userEvent.click(screen.getByRole('tab', { name: 'Sem QSL' }))
+    first.unmount()
+    renderLog()
+    expect(screen.getByLabelText('Banda')).toHaveValue('20M')
+    expect(screen.getByRole('tab', { name: 'Sem QSL' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Limpar filtros' }),
+    )
+    expect(screen.getByLabelText('Banda')).toHaveValue('')
+    expect(
+      screen.queryByRole('button', { name: 'Limpar filtros' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('remembers compact rows', async () => {
+    stub([{ items: rows(1), total: 1, page: 1, pages: 1 }])
+    const first = renderLog()
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Linhas compactas' }),
+    )
+    first.unmount()
+    renderLog()
+    expect(
+      screen.getByRole('button', { name: 'Linhas compactas' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+  })
 })

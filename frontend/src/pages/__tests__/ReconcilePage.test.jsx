@@ -6,7 +6,7 @@ import {
   ReconcilePage,
   comparisonRows,
   displayValue,
-  filterQueue,
+  queueQuery,
 } from '../ReconcilePage.jsx'
 
 const ISSUES = {
@@ -67,18 +67,31 @@ const DETAIL = {
   },
 }
 
-function stubFetch(body = DETAIL) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(() =>
-      Promise.resolve({
-        ok: true,
-        status: 200,
-        statusText: 'OK',
-        text: () => Promise.resolve(JSON.stringify(body)),
-      }),
-    ),
-  )
+// Answers like the server: the queue is filtered there, not in the page.
+function stubFetch(items = ISSUES.items) {
+  const fetch = vi.fn((url) => {
+    const { pathname, searchParams } = new URL(url, 'http://x')
+    let body = DETAIL
+    if (pathname === '/api/product/issues') {
+      const kind = searchParams.get('kind')
+      const offset = Number(searchParams.get('offset'))
+      const found = items.filter((x) => !kind || x.types.includes(kind))
+      body = {
+        ...ISSUES,
+        items: found.slice(offset, offset + 100),
+        offset,
+        filtered_total: found.length,
+      }
+    }
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      text: () => Promise.resolve(JSON.stringify(body)),
+    })
+  })
+  vi.stubGlobal('fetch', fetch)
+  return fetch
 }
 
 function renderPage(props = {}) {
@@ -99,11 +112,15 @@ function renderPage(props = {}) {
   )
 }
 
-describe('filterQueue', () => {
-  it('filters by kind and callsign', () => {
-    expect(filterQueue(ISSUES.items, 'ALL', '')).toHaveLength(3)
-    expect(filterQueue(ISSUES.items, 'MISSING', '')).toHaveLength(1)
-    expect(filterQueue(ISSUES.items, 'ALL', 'ea8')[0].call).toBe('EA8XYZ')
+describe('queueQuery', () => {
+  it('asks the server to filter by kind and callsign', () => {
+    const q = new URLSearchParams(queueQuery('MISSING', 'ea8', 100))
+    expect(q.get('kind')).toBe('MISSING')
+    expect(q.get('q')).toBe('ea8')
+    expect(q.get('offset')).toBe('100')
+    expect(new URLSearchParams(queueQuery('ALL', '', 0)).has('kind')).toBe(
+      false,
+    )
   })
 })
 
@@ -126,13 +143,29 @@ describe('comparisonRows', () => {
     expect(rows.find((r) => r.key === 'CALL').differs).toBe(false)
     expect(rows.some((r) => r.key === 'FREQ')).toBe(false)
   })
+
+  it('does not highlight values the reconciler accepts as equal', () => {
+    const { rows } = comparisonRows(
+      {
+        difference_fields: [],
+        source_records: {
+          QRZ: { record: { TIME_ON: '185500', BAND: '15m' } },
+          WRL: { record: { TIME_ON: '185513', BAND: '15M' } },
+        },
+      },
+      {},
+    )
+    expect(rows.map((r) => r.differs)).toEqual([false, false])
+  })
 })
 
 describe('ReconcilePage', () => {
   it('lists the queue and compares the selected QSO side by side', async () => {
     stubFetch()
     renderPage()
-    const list = screen.getByRole('list', { name: 'Fila de conciliação' })
+    const list = await screen.findByRole('list', {
+      name: 'Fila de conciliação',
+    })
     expect(within(list).getAllByRole('button')).toHaveLength(3)
     const region = await screen.findByRole('region', { name: 'Comparação' })
     expect(within(region).getByText('Club Log')).toBeInTheDocument()
@@ -142,28 +175,45 @@ describe('ReconcilePage', () => {
   it('filters by kind and moves the selection with the keyboard', async () => {
     stubFetch()
     renderPage()
+    await screen.findByText('ZL2ABC', { selector: 'li b' })
     fireEvent.click(screen.getByRole('tab', { name: /Duplicados/ }))
+    await screen.findByRole('region', { name: 'Detalhe de K1ABC' })
     const list = screen.getByRole('list', { name: 'Fila de conciliação' })
     expect(within(list).getAllByRole('button')).toHaveLength(1)
     fireEvent.click(screen.getByRole('tab', { name: /Todos/ }))
+    await screen.findByRole('region', { name: 'Detalhe de ZL2ABC' })
     fireEvent.keyDown(window, { key: 'j' })
     expect(
       screen.getByRole('region', { name: 'Detalhe de EA8XYZ' }),
     ).toBeInTheDocument()
   })
 
-  it('sends the user to the Integridade tab to resolve with a preview', () => {
+  it('loads the queue one page at a time', async () => {
+    const many = Array.from({ length: 130 }, (_, i) => ({
+      ...ISSUES.items[0],
+      logical_id: 'm' + i,
+    }))
+    stubFetch(many)
+    renderPage()
+    expect(await screen.findByText('100 de 130')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar mais' }))
+    expect(await screen.findByText('130 de 130')).toBeInTheDocument()
+  })
+
+  it('sends the user to the Integridade tab to resolve with a preview', async () => {
     stubFetch()
     const navigate = vi.fn()
     renderPage({ navigate })
-    fireEvent.click(screen.getByRole('button', { name: 'Resolver com prévia' }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Resolver com prévia' }),
+    )
     expect(navigate).toHaveBeenCalledWith('integrity')
   })
 
-  it('shows an empty state when there is nothing to reconcile', () => {
-    stubFetch()
+  it('shows an empty state when there is nothing to reconcile', async () => {
+    stubFetch([])
     renderPage({ issues: { total: 0, counts: {}, items: [] } })
-    expect(screen.getByText('Fila limpa')).toBeInTheDocument()
+    expect(await screen.findByText('Fila limpa')).toBeInTheDocument()
   })
 })
 

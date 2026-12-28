@@ -72,6 +72,9 @@ class QSOManagerWorkspace:
     @staticmethod
     def _comparison_value(field: str, value: Any) -> str:
         text = QSOManagerWorkspace._upper(value)
+        if field in {"RST_SENT", "RST_RCVD"} and re.fullmatch(r"[+-]?\d{1,2}", text):
+            # "+07" and "07" are the same digital report written differently.
+            return str(int(text))
         if field not in {"NAME", "QTH", "COMMENT"}:
             return text
         text = unicodedata.normalize("NFKD", text)
@@ -146,24 +149,43 @@ class QSOManagerWorkspace:
         return confirmed
 
     def _field_differences(self, refs: Dict[str, int], snapshots: Dict[str, List[Dict[str, Any]]]) -> List[str]:
+        """Fields where a source disagrees with the QRZ reference.
+
+        This is the same rule Integridade applies, so both screens count the
+        same QSOs. Without a QRZ record the remaining sources are compared
+        with each other.
+        """
         differences: List[str] = []
         for field in self.DIFFERENCE_FIELDS:
             values = set()
+            reference = ""
             for provider, index in refs.items():
                 rows = snapshots.get(provider) or []
                 if index < 0 or index >= len(rows):
                     continue
                 value = rows[index].get(field)
                 if value not in (None, ""):
-                    values.add(self._comparison_value(field, value))
+                    compared = self._comparison_value(field, value)
+                    if not compared:
+                        continue
+                    values.add(compared)
+                    if provider == "QRZ":
+                        reference = compared
+            if "QRZ" in refs and not reference:
+                continue
             if len(values) > 1:
                 if field == "GRIDSQUARE":
                     # GF05 is a valid coarse locator for GF05TG; differing
                     # precision is not an actual geographic disagreement.
                     locators = list(values)
-                    if all(len(v) >= 4 and len(v) % 2 == 0 for v in locators) and all(
-                        a.startswith(b) or b.startswith(a)
-                        for i, a in enumerate(locators) for b in locators[i + 1:]
+                    pairs = (
+                        [(reference, v) for v in locators if v != reference] if reference
+                        else [(a, b) for i, a in enumerate(locators) for b in locators[i + 1:]]
+                    )
+                    if all(
+                        min(len(a), len(b)) >= 4 and len(a) % 2 == 0 and len(b) % 2 == 0
+                        and (a.startswith(b) or b.startswith(a))
+                        for a, b in pairs
                     ):
                         continue
                 differences.append(field)

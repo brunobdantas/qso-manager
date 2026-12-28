@@ -157,11 +157,11 @@ export function AwardMaster({ status }) {
         >
           {report?.safe_to_export
             ? warnings.length
-              ? 'SAFE + AUDIT'
-              : 'SAFE'
+              ? 'Pronto, com alertas'
+              : 'Pronto'
             : report
-              ? 'REVISAR'
-              : 'READ-ONLY'}
+              ? 'Revisar'
+              : 'Só leitura'}
         </Badge>
       </div>
       {!advanced && (
@@ -303,7 +303,7 @@ export function AwardMaster({ status }) {
             <div>
               <span>Grids únicos</span>
               <b>{fmt(m.grids4)}</b>
-              <small>guardrail de cobertura</small>
+              <small>quadrículas de 4 caracteres</small>
             </div>
             <div>
               <span>IOTAs</span>
