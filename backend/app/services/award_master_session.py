@@ -51,6 +51,12 @@ class AwardMasterSession:
                 AwardMasterSession._cache = cached
             return cached[1]
 
+    def cached_audit(self) -> Optional[Dict[str, Any]]:
+        """The audit of the current build, or None instead of building now."""
+        cached = AwardMasterSession._cache
+        key = [str(self.snapshots.root.resolve()), self.signature()]
+        return cached[1]["audit"] if cached is not None and cached[0] == key else None
+
     def preview(self) -> Dict[str, Any]:
         return {**self.result()["report"], "last_export": self.last_export()}
 

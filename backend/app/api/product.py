@@ -84,8 +84,31 @@ def issues(
     offset: int = Query(default=0, ge=0),
     kind: str = "",
     q: str = "",
+    cause: str = "",
 ):
-    return _run(lambda: ProductService().issues(limit=limit, offset=offset, kind=kind, q=q))
+    return _run(lambda: ProductService().issues(limit=limit, offset=offset, kind=kind, q=q, cause=cause))
+
+
+class KeepIssuesRequest(BaseModel):
+    cause: str = Field(default="", max_length=40)
+    logical_ids: List[str] = Field(default_factory=list, max_length=10000)
+    expected: int = Field(ge=1)
+
+
+@router.post("/issues/keep")
+def keep_issues(request: KeepIssuesRequest):
+    """Local decision: no logbook is changed."""
+    return _run(lambda: ProductService().keep_issues(request.cause, request.logical_ids, request.expected))
+
+
+@router.get("/issues/kept")
+def kept_issues():
+    return _run(lambda: {"batches": ProductService()._review_decisions().batches()})
+
+
+@router.post("/issues/kept/{batch}/undo")
+def undo_kept_issues(batch: str):
+    return _run(lambda: ProductService().undo_kept_issues(batch))
 
 
 @router.get("/qsl")
@@ -173,7 +196,7 @@ def log(
 
 @router.get("/log/{logical_id}")
 def log_detail(logical_id: str):
-    return _run(lambda: ProductService()._workspace().get(logical_id))
+    return _run(lambda: ProductService().qso_detail(logical_id))
 
 
 @router.put("/connections/{provider}")
