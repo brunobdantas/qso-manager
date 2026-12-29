@@ -23,7 +23,7 @@ def adif(*records):
 def test_master_preserves_qrz_enrichment_and_lotw_award_authority():
     qrz = adif(adif_record(
         CALL="AC1RI", QSO_DATE="20260329", TIME_ON="222500", BAND="12M", MODE="FT8",
-        FREQ="24.9171", STATE="VT", GRIDSQUARE="FN34MQ", IOTA="NA-001",
+        FREQ="24.9171", STATE="VT", GRIDSQUARE="FN34MQ", IOTA="NA-031",
         LOTW_QSL_RCVD="Y",
     ))
     lotw = adif(adif_record(
@@ -41,7 +41,7 @@ def test_master_preserves_qrz_enrichment_and_lotw_award_authority():
     assert report["coverage"]["master"]["ft8_12m_states"] == 1
     assert "<STATE:2>VT" in output
     assert "<GRIDSQUARE:6>FN34MQ" in output
-    assert "<IOTA:6>NA-001" in output
+    assert "<IOTA:6>NA-031" in output
     assert "<DXCC:3>291" in output
     assert "<LOTW_QSL_RCVD:1>Y" in output
     assert "<LOTW_QSLRDATE:8>20260330" in output
@@ -1106,3 +1106,48 @@ def test_grid6_table():
         squares = _squares(grid4)
         assert len(squares) == 576
         assert set().union(*squares) <= STATES_BY_GRID4[grid4]
+
+
+def iota_qso(call, dxcc, iota="", **fields):
+    values = dict(CALL=call, QSO_DATE="20260315", TIME_ON="120000", BAND="15M", MODE="FT8", FREQ="21.074", **fields)
+    if dxcc:
+        values["DXCC"] = dxcc
+    if iota:
+        values["IOTA"] = iota
+    return adif_record(**values)
+
+
+@pytest.mark.parametrize("call, qrz, lotw, expected", [
+    # LoTW confirms a Dodecanese group for a German station.
+    ("DO1KRT", ("230", ""), ("230", "EU-001"), ""),
+    # The QRZ group fits, the confirmed LoTW one does not.
+    ("G0VUH", ("223", "EU-005"), ("223", "EU-001"), "EU-005"),
+    ("PY2GM", ("108", "AF-001"), ("108", "AF-001"), ""),
+    # The sources disagree on the country: Sardinia is valid for QRZ's.
+    ("IS0UDF", ("225", "EU-024"), ("248", "EU-024"), "EU-024"),
+    # Nothing to judge by: unknown group, no country, or at sea.
+    ("IW4BPE", ("248", "EU-155"), ("248", "EU-155"), "EU-155"),
+    ("DO1KRT", ("", "EU-001"), ("", "EU-001"), "EU-001"),
+    ("DO1KRT/MM", ("230", "EU-001"), ("230", "EU-001"), "EU-001"),
+])
+def test_iota_group_of_another_country_is_left_out(call, qrz, lotw, expected):
+    result = AwardMasterService().build(
+        adif(iota_qso(call, *qrz)), adif(iota_qso(call, *lotw, QSL_RCVD="Y")),
+    )
+
+    assert re.findall(r"<IOTA:\d+>(\S+)", result["content"]) == ([expected] if expected else [])
+    assert result["report"]["safe_to_export"] is True
+
+
+def test_foreign_iota_is_removed_from_single_source_qsos_and_audited():
+    result = AwardMasterService().build(
+        adif(iota_qso("F4IVG", "227", "OC-055")), adif(iota_qso("AC0WL", "291", "AF-001", QSL_RCVD="Y")),
+    )
+
+    assert "<IOTA:" not in result["content"]
+    assert result["report"]["safe_to_export"] is True
+    assert result["report"]["data_quality"]["iota_outside_dxcc_removed"] == 2
+    items = [c for c in result["audit"]["conflicts"] if c["field"] == "IOTA"]
+    assert [(c["call"], c["qrz"], c["lotw"], c["resolution"]) for c in items] == [
+        ("F4IVG", "OC-055", "", ""), ("AC0WL", "", "AF-001", ""),
+    ]

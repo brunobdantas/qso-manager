@@ -23,6 +23,7 @@ from ..adapters.cloud_logs import records_to_adif
 from ..adif.parser import ADIFParser
 from ..core.version import __version__
 from .cloud_snapshot_store import CloudSnapshotStore
+from .iota_groups import iota_outside_entities
 from .us_grid6_states import state_reaches_grid4, states_of_grid6
 from .us_grid_states import STATES_BY_GRID4, cq_zone_of_state
 
@@ -140,6 +141,7 @@ class AwardMasterService:
         merged: List[Dict[str, Any]] = []
         conflicts: List[Dict[str, Any]] = list(self._source_sanitization_conflicts)
         field_sources = defaultdict(int)
+        self._drop_foreign_iota(qrz_records, lotw_records, pairs, conflicts)
 
         for pair in pairs:
             record, pair_conflicts, source_counts = self._merge_pair(
@@ -225,6 +227,7 @@ class AwardMasterService:
                 "lotw_explicit_invalid_flags_are_authoritative": True,
                 "unexplained_source_conflicts_are_audited": True,
                 "invalid_iota_placeholders_are_omitted": True,
+                "iota_must_belong_to_dxcc": True,
                 "source_consensus_is_never_overridden_by_history": True,
                 "history_normalization_requires_same_call_dxcc_and_grid": True,
                 "cross_callsign_dxcc_grid_consensus_only_for_qrz_derived_zones": True,
@@ -574,6 +577,42 @@ class AwardMasterService:
 
         pairs.sort(key=lambda p: (p.qrz_index, p.lotw_index))
         return pairs, qrz_unmatched, lotw_unmatched, ambiguous
+
+    def _drop_foreign_iota(
+        self, qrz_records: List[Dict[str, Any]], lotw_records: List[Dict[str, Any]],
+        pairs: Sequence[Pair], conflicts: List[Dict[str, Any]],
+    ) -> None:
+        """Omits an IOTA group that does not exist in the country of the QSO.
+
+        Stations fill it by hand, and LoTW confirms it as sent. It runs on the
+        sources, before the merge, so the other source may still give a valid
+        group. A group valid for either source's country is kept."""
+        lotw_of = {pair.qrz_index: pair.lotw_index for pair in pairs}
+        paired = set(lotw_of.values())
+        contacts = [
+            (record, lotw_records[lotw_of[index]] if index in lotw_of else {})
+            for index, record in enumerate(qrz_records)
+        ]
+        contacts += [({}, record) for index, record in enumerate(lotw_records) if index not in paired]
+        for qrz, lotw in contacts:
+            if self._text(qrz.get("CALL") or lotw.get("CALL")).upper().endswith("/MM"):
+                continue
+            entities = {self._zone_value(record.get("DXCC")) for record in (qrz, lotw)}
+            q_iota, l_iota = self._text(qrz.get("IOTA")), self._text(lotw.get("IOTA"))
+            foreign = [
+                record for record, iota in ((qrz, q_iota), (lotw, l_iota))
+                if iota and iota_outside_entities(iota, entities)
+            ]
+            if not foreign:
+                continue
+            for record in foreign:
+                del record["IOTA"]
+            kept = self._text(qrz.get("IOTA") or lotw.get("IOTA"))
+            conflicts.append(self._conflict(
+                qrz, lotw, "IOTA", q_iota, l_iota, kept, "sanitizer",
+                "O grupo IOTA não existe no país deste QSO; valor omitido.",
+            ))
+            self._sanitization["iota_outside_dxcc_removed"] += 1
 
     def _merge_pair(
         self, qrz: Dict[str, Any], lotw: Dict[str, Any], pair: Pair

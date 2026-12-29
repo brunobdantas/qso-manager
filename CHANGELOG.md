@@ -48,6 +48,12 @@
 
 # Changelog
 
+## [2.4.1] - 2026-12-29
+
+- **IOTA de outro país fora do Master.** Um grupo IOTA que não existe no país do QSO é omitido, mesmo confirmado no LoTW. Se a outra fonte traz um grupo válido, ele é usado.
+- Nada é omitido sem o país do QSO, em estação /MM ou quando o grupo não está na tabela.
+- Cada caso aparece na auditoria do Master.
+
 ## [2.4.0] - 2026-12-29
 
 ### Alinhar o WRL com o QRZ
