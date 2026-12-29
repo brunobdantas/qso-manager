@@ -121,6 +121,11 @@ class ReviewBuilder:
         used_cards: Set[int],
     ) -> Dict[str, Any]:
         service = self.service
+        # An identical record that already has the mark means that QRZ stored a
+        # copy once. Writing to the other one could only create another copy.
+        marked = {
+            service._identity_key(row) for row in qrz_rows if service._live_state(row)[0] == "Y"
+        }
         by_call: Dict[str, List[Tuple[int, int]]] = defaultdict(list)
         for q, row in enumerate(qrz_rows):
             at = self._instant(row)
@@ -186,7 +191,12 @@ class ReviewBuilder:
 
         # A QSO that already has an eQSL date only differs in that date. That
         # is not a missing confirmation, so it does not ask for a decision.
-        review = [p for p in pairs if p["logid"] and not (p["current_received"] == "Y" and p["current_date"])]
+        review = [
+            p for p in pairs
+            if p["logid"]
+            and not (p["current_received"] == "Y" and p["current_date"])
+            and not (p["current_received"] != "Y" and service._identity_key(qrz_rows[p["qrz_index"]]) in marked)
+        ]
         review.sort(key=lambda x: (x["qso_date"], x["time_qrz"], x["call"]), reverse=True)
         return {
             "review": review,

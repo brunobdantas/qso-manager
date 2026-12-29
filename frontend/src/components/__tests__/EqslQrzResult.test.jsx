@@ -30,6 +30,17 @@ describe('EqslQrzResult', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
+  it('names the copy to delete, and does not repeat it as an error', () => {
+    const copy = { ...qso, copy_logid: '99' }
+    render(
+      <EqslQrzResult
+        result={{ duplicates: [copy], errors: [{ ...copy, error: 'copied' }] }}
+      />,
+    )
+    expect(screen.getByText(/cópia 99, original 1/)).toBeInTheDocument()
+    expect(screen.queryByText(/copied/)).toBeNull()
+  })
+
   it('lists failures, lost confirmations and the reason for stopping', () => {
     render(
       <EqslQrzResult

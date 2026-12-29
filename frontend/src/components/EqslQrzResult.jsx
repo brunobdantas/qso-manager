@@ -23,18 +23,32 @@ function QsoList({ items, detail }) {
 
 /** What needs attention after an eQSL → QRZ run; nothing when all went well. */
 export function EqslQrzResult({ result }) {
-  const errors = result?.errors || []
+  const allErrors = result?.errors || []
   const lost = result?.confirmation_lost || []
+  const copies = (result?.duplicates || []).map((q) => ({
+    ...q,
+    copy: 'cópia ' + q.copy_logid + ', original ' + q.logid,
+  }))
+  const copied = new Set(copies.map((q) => q.logid))
   const starless = lost.filter((q) => q.lotw)
+  const errors = allErrors.filter((q) => !copied.has(q.logid))
   const unconfirmed = lost.filter((q) => !q.lotw)
   const held = result?.held_confirmed || []
-  if (!errors.length && !lost.length && !held.length && !result?.stopped)
+  if (!allErrors.length && !lost.length && !held.length && !result?.stopped)
     return null
   return (
     <>
       {result.stopped && (
         <Notice tone="error">
           A gravação parou antes do fim. {result.stopped}
+        </Notice>
+      )}
+      {!!copies.length && (
+        <Notice tone="error">
+          O QRZ criou {fmt(copies.length)} cópia(s) em vez de atualizar o QSO. O
+          original não mudou. Apague no site do QRZ só a cópia, pelo LOGID
+          indicado.
+          <QsoList items={copies} detail="copy" />
         </Notice>
       )}
       {!!starless.length && (

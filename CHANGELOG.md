@@ -48,6 +48,12 @@
 
 # Changelog
 
+## [2.3.1] - 2026-12-29
+
+- **Aviso de cópia:** se o QRZ criar um segundo registro em vez de atualizar o QSO, o resultado mostra os dois LOGIDs. A gravação para na segunda cópia.
+- O QSO original não volta para a lista de aprovação enquanto a cópia marcada existir.
+- O aplicativo não apaga a cópia sozinho.
+
 ## [2.3.0] - 2026-12-28
 
 ### Conciliação por motivo e novo detalhe do QSO

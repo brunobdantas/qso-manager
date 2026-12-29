@@ -29,6 +29,7 @@ from ..adapters.cloud_logs import CloudProviderError
 from ..adapters.qrz_cloud import (
     QRZAuthError,
     QRZCloudAdapter,
+    QRZDuplicateError,
     QRZTransportError,
     QRZVerificationError,
 )
@@ -47,11 +48,13 @@ class _RunGuard:
 
     MAX_CONSECUTIVE_UNSAFE = 3   # no answer, or a write that did not verify
     MAX_CONSECUTIVE_FAILURES = 10
+    MAX_DUPLICATES = 2           # rare, but each one has to be cleaned by hand
 
     def __init__(self) -> None:
         self.unsafe = 0
         self.failures = 0
         self.writes_verified = 0
+        self.duplicates = 0
 
     def success(self, wrote: bool = False) -> None:
         self.unsafe = self.failures = 0
@@ -62,6 +65,10 @@ class _RunGuard:
         self.failures += 1
         if isinstance(exc, QRZAuthError):
             return "O QRZ recusou a chave de acesso."
+        if isinstance(exc, QRZDuplicateError):
+            self.duplicates += 1
+            if self.duplicates >= self.MAX_DUPLICATES:
+                return "O QRZ criou cópias em vez de atualizar os QSOs."
         if isinstance(exc, QRZVerificationError) and not self.writes_verified:
             return "A primeira gravação não conferiu com o esperado; nada mais foi gravado."
         self.unsafe = self.unsafe + 1 if isinstance(exc, (QRZTransportError, QRZVerificationError)) else 0
@@ -660,6 +667,7 @@ class EqslQrzSyncService:
         adapter = self._adapter_factory(self._credentials())
         preflight: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
         verified_after: List[Dict[str, Any]] = []
+        duplicates: List[Dict[str, Any]] = []
         unsettled: Dict[str, Dict[str, Any]] = {}
         unsettled_lotw: Dict[str, Dict[str, Any]] = {}
         settles = False
@@ -778,6 +786,12 @@ class EqslQrzSyncService:
                         if isinstance(result, (QRZTransportError, QRZVerificationError)):
                             uncertain_write = True
                             clean_blocks = 0
+                        if isinstance(result, QRZDuplicateError):
+                            duplicates.append({
+                                **describe(candidate),
+                                "logid": result.original,
+                                "copy_logid": result.copy,
+                            })
                         errors.append({**describe(candidate), "stage": "write", "error": str(result)})
                         # The rest of the block was already sent: record it all.
                         stopped = guard.failure(result) or stopped
@@ -854,6 +868,7 @@ class EqslQrzSyncService:
             "errors": errors,
             "stopped": stopped,
             "confirmation_lost": lost,
+            "duplicates": duplicates,
             "held_confirmed": held,
             "items": results,
             "backup": str(local_backup) if local_backup else None,

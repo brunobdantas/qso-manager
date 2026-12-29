@@ -255,6 +255,7 @@ class ProductService(OnlineService):
                     "stopped": result.get("stopped"),
                     "approved_by_hand": pair_ids is not None,
                     "confirmation_lost": lost,
+                    "duplicates": result.get("duplicates") or [],
                     "live_backup": result.get("live_backup"),
                 },
                 status="PARTIAL" if errors or lost else "OK",

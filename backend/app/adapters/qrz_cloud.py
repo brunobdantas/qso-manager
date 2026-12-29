@@ -32,6 +32,16 @@ class QRZVerificationError(CloudProviderError):
     """QRZ accepted the write, but the record read back is not the expected one."""
 
 
+class QRZDuplicateError(QRZVerificationError):
+    """REPLACE stored a second record and left the original one as it was."""
+
+    def __init__(self, original: str, copy: str) -> None:
+        super().__init__(
+            f"O QRZ criou uma cópia (LOGID {copy}) em vez de atualizar o QSO original (LOGID {original})."
+        )
+        self.original, self.copy = original, copy
+
+
 class QRZCloudAdapter(CloudLogAdapter):
     """QRZ Logbook API: STATUS validation, verified full-log download and
     exact fetch/replace/delete. The single QRZ adapter used everywhere."""
@@ -394,6 +404,7 @@ class QRZCloudAdapter(CloudLogAdapter):
             raise
         except CloudProviderError as exc:
             raise QRZVerificationError(f"QRZ accepted the write but it could not be read back: {exc}") from exc
+        self._check_not_copied([(before["logid"], new_logid)])
         return self._verify_replacement(before, after, normalized, protected_fields)
 
     def replace_block(
@@ -443,6 +454,9 @@ class QRZCloudAdapter(CloudLogAdapter):
             return out
         try:
             after = self.fetch_many(written.values(), delay=delay)
+            moved = {i: before[str(rows[i]["logid"]).strip()]["logid"] for i, new in written.items()
+                     if new != before[str(rows[i]["logid"]).strip()]["logid"]}
+            originals = self.fetch_many(moved.values(), delay=delay) if moved else {}
         except CloudProviderError as exc:
             # The writes were accepted, but nothing is known about the result.
             for i in written:
@@ -450,6 +464,9 @@ class QRZCloudAdapter(CloudLogAdapter):
             return out
         for i, new_logid in written.items():
             read = after[new_logid]
+            if isinstance(originals.get(moved.get(i)), dict):
+                out[i] = QRZDuplicateError(moved[i], new_logid)
+                continue
             try:
                 if isinstance(read, CloudProviderError):
                     raise QRZVerificationError(f"QRZ accepted the write but it could not be read back: {read}")
@@ -459,6 +476,14 @@ class QRZCloudAdapter(CloudLogAdapter):
             except CloudProviderError as exc:
                 out[i] = exc
         return out
+
+    def _check_not_copied(self, pairs: Iterable[Tuple[str, str]]) -> None:
+        """A changed LOGID is fine only when the original record is gone."""
+        for original, new_logid in pairs:
+            if original == new_logid:
+                continue
+            if isinstance(self.fetch_many([original])[original], dict):
+                raise QRZDuplicateError(original, new_logid)
 
     def _safe_changes(self, changes: Dict[str, Any]) -> Dict[str, Any]:
         normalized = {str(k).upper(): v for k, v in dict(changes or {}).items()}

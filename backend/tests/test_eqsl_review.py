@@ -11,6 +11,7 @@ from app.adapters.cloud_logs import CloudProviderError
 from app.adapters.qrz_cloud import (
     QRZAuthError,
     QRZCloudAdapter,
+    QRZDuplicateError,
     QRZTransportError,
     QRZVerificationError,
 )
@@ -184,7 +185,8 @@ def test_qsos_after_a_lost_connection_are_tried_again(tmp_path, monkeypatch):
 class QRZServer:
     """HTTP double of the QRZ endpoint, counting requests."""
 
-    def __init__(self, rows, blocks=True, skip=()):
+    def __init__(self, rows, blocks=True, skip=(), copies=(), moves=False):
+        self.copies, self.moves = set(copies), moves
         self.rows = {str(r["APP_QRZLOG_LOGID"]): dict(r) for r in rows}
         self.blocks, self.skip, self.calls, self.auth = blocks, set(skip), [], True
 
@@ -197,6 +199,12 @@ class QRZServer:
         if form["ACTION"] == "INSERT":
             from app.adif.parser import ADIFParser
             row = ADIFParser().parse(form["ADIF"])[0][0]
+            if row["CALL"] in self.copies:
+                new = str(900 + len(self.rows))
+                self.rows[new] = {**row, "APP_QRZLOG_LOGID": new}
+                if self.moves:
+                    self.rows = {k: r for k, r in self.rows.items() if k == new or r["CALL"] != row["CALL"]}
+                return httpx.Response(200, text=f"RESULT=OK&COUNT=1&LOGID={new}")
             old = next(r for r in self.rows.values() if r["CALL"] == row["CALL"])
             old.update(row)
             return httpx.Response(200, text=f"RESULT=REPLACE&COUNT=1&LOGID={old['APP_QRZLOG_LOGID']}")
@@ -255,6 +263,55 @@ def test_replace_block_checks_each_qso_and_saves_requests():
     assert [isinstance(r, dict) for r in out] == [True, False, True, True]
     assert server.rows["1"]["EQSL_QSL_RCVD"] == "Y" and server.rows["2"]["EQSL_QSL_RCVD"] == "N"
     assert len(server.calls) == 5  # one read, three writes, one read
+
+
+@pytest.mark.parametrize("single", [True, False])
+def test_a_copy_created_by_qrz_is_reported_with_its_logid(single):
+    """CU7CL, 28/12/2026: QRZ kept the original and stored a second record."""
+    adapter = QRZServer(ROWS, copies={"K2AA"}).adapter()
+    change = {"EQSL_QSL_RCVD": "Y"}
+    if single:
+        with pytest.raises(QRZDuplicateError) as caught:
+            adapter.replace_exact_fields("2", change)
+        error = caught.value
+    else:
+        items = [{"logid": str(i), "changes": change, "expected_fields": {}} for i in (1, 2, 3)]
+        first, error, third = adapter.replace_block(items)
+        assert first["ok"] and third["ok"]
+    assert isinstance(error, QRZDuplicateError)
+    assert (error.original, error.copy) == ("2", "904")
+
+
+def test_a_new_logid_is_accepted_when_the_original_is_gone():
+    adapter = QRZServer(ROWS, copies={"K2AA"}, moves=True).adapter()
+    assert adapter.replace_exact_fields("2", {"EQSL_QSL_RCVD": "Y"})["logid_after"] == "904"
+
+
+def test_one_copy_is_reported_and_two_stop_the_run(tmp_path, monkeypatch):
+    error = {str(800 + i): QRZDuplicateError(str(800 + i), str(900 + i)) for i in (2, 6)}
+    fake, service = run_batch(tmp_path, monkeypatch, 12, write_errors={"802": error["802"]})
+    result = service.apply(confirm=True)
+    assert result["updated"] == 11 and not result["stopped"]
+    assert [(d["logid"], d["copy_logid"]) for d in result["duplicates"]] == [("802", "902")]
+
+    fake, service = run_batch(tmp_path / "b", monkeypatch, 12, write_errors=error)
+    result = service.apply(confirm=True)
+    assert result["stopped"] and len(result["duplicates"]) == 2
+
+
+def test_the_original_of_a_copy_is_not_offered_again(tmp_path):
+    plan, rows = review(
+        tmp_path,
+        [
+            qrz("CU7CL", "18:57:00", "1", mode="FT2", status="C"),
+            qrz("CU7CL", "18:57:00", "2", mode="FT2", received="Y", received_date="20260302"),
+        ],
+        [
+            eqsl("CU7CL", "18:57:00", "20260302", mode="FT2"),
+            eqsl("CU7CL", "18:58:00", "20260302", mode="FT2"),
+        ],
+    )
+    assert plan["candidates"] == [] and rows == []
 
 
 class RoutineService:
