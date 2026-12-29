@@ -9,6 +9,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from ..adapters.cloud_logs import CloudProviderError
+from ..services.alignment_service import AlignmentService
 from ..services.eqsl_auto_service import EqslAutoRoutine
 from ..services.award_master_service import AwardMasterError, AwardMasterService
 from ..services.award_master_session import AwardMasterSession
@@ -31,6 +32,10 @@ class ADIFRequest(BaseModel):
 class HRDLogPushRequest(BaseModel):
     confirm: bool = False
     limit: int = Field(default=500, ge=1, le=5000)
+
+
+class ConfirmRequest(BaseModel):
+    confirm: bool = False
 
 
 class EqslQrzApplyRequest(BaseModel):
@@ -122,6 +127,42 @@ def kept_issues():
 @router.post("/issues/kept/{batch}/undo")
 def undo_kept_issues(batch: str):
     return _run(lambda: ProductService().undo_kept_issues(batch))
+
+
+class AlignRequest(BaseModel):
+    confirm: bool = False
+    item_ids: List[str] = Field(min_length=1, max_length=2000)
+
+
+@router.get("/align/plan")
+def align_plan():
+    """QSOs where WRL can receive the QRZ value. Reads local snapshots only."""
+    return _run(lambda: AlignmentService().plan())
+
+
+@router.post("/align/apply")
+def align_apply(request: AlignRequest):
+    return _run(lambda: AlignmentService().start(request.item_ids, confirm=request.confirm))
+
+
+@router.get("/align/job")
+def align_job():
+    return _run(lambda: {"job": AlignmentService.current()})
+
+
+@router.post("/align/stop")
+def align_stop():
+    return _run(lambda: {"job": AlignmentService.stop()})
+
+
+@router.get("/align/history")
+def align_history():
+    return _run(lambda: {"batches": AlignmentService().history()})
+
+
+@router.post("/align/history/{batch}/undo")
+def align_undo(batch: str, request: ConfirmRequest):
+    return _run(lambda: AlignmentService().start_undo(batch, confirm=request.confirm))
 
 
 @router.get("/qsl")

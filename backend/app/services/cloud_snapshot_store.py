@@ -34,11 +34,15 @@ class CloudSnapshotStore:
     def _summary_path(self, provider: str) -> Path:
         return self.root / f"{provider.lower()}.summary.json"
 
-    def save(self, provider: str, records: Iterable[Dict[str, Any]], metadata: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    def save(
+        self, provider: str, records: Iterable[Dict[str, Any]], metadata: Dict[str, Any] | None = None,
+        downloaded_at: str | None = None,
+    ) -> Dict[str, Any]:
+        """``downloaded_at`` is only for local corrections, which are not a new download."""
         rows = list(records)
         payload = {
             "provider": provider.upper(),
-            "downloaded_at": datetime.now(UTC).isoformat(),
+            "downloaded_at": downloaded_at or datetime.now(UTC).isoformat(),
             "records": rows,
             "metadata": metadata or {},
         }

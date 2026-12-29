@@ -1,0 +1,13 @@
+.u-align-list {
+  max-height: 44vh;
+  overflow-y: auto;
+}
+.u-align-list thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+.u-align-list tbody th small {
+  display: block;
+  font-weight: 400;
+}

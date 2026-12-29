@@ -733,6 +733,15 @@ class WRLCloudAdapter(CloudLogAdapter):
         data = result.get("data") or {}
         return {"ok": True, "external_id": data.get("id"), "data": data, "meta": result.get("meta")}
 
+    def fetch_contact(self, external_id: str) -> Dict[str, Any]:
+        """The contact as it is on WRL now, in the same shape as the snapshot."""
+        if not external_id:
+            raise CloudProviderError("WRL contact id is required")
+        data = self._request("GET", f"/v1/contacts/{external_id}").get("data") or {}
+        if str(data.get("id") or "") != str(external_id):
+            raise CloudProviderError("WRL returned a different contact")
+        return self._to_record(data)
+
     def update_qso(
         self,
         external_id: str,
