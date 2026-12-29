@@ -48,6 +48,16 @@
 
 # Changelog
 
+## [2.4.0] - 2026-12-29
+
+### Alinhar o WRL com o QRZ
+
+- Gravação em lote no WRL do grid, estado e RST do QRZ, cada QSO com o seu próprio valor.
+- Três grupos: o LoTW concorda com o QRZ, sem prova no LoTW, e QRZ possivelmente errado, que só é mostrado.
+- Cada QSO é lido no WRL antes e depois de gravar. O que mudou no WRL depois do download não é mexido.
+- O valor antigo é guardado antes da gravação, e cada gravação pode ser desfeita.
+- Botão para parar, ritmo dentro do limite do WRL, e parada se a primeira gravação ou três seguidas falharem.
+
 ## [2.3.1] - 2026-12-29
 
 - **Aviso de cópia:** se o QRZ criar um segundo registro em vez de atualizar o QSO, o resultado mostra os dois LOGIDs. A gravação para na segunda cópia.

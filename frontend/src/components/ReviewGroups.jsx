@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { Button, Empty, Notice } from './ui.jsx'
+import { AlignWrl } from './AlignWrl.jsx'
 import { QsoDrawer } from './QsoDrawer.jsx'
 import { SkeletonRows } from './Skeleton.tsx'
 import { api } from '../lib/api.ts'
@@ -259,6 +260,7 @@ function GroupDetail({ group, actions, onOneByOne, onRefresh }) {
 export function ReviewGroups({ issues, initial, onRefresh, onOneByOne }) {
   const groups = issues?.groups || []
   const [cause, setCause] = useState(initial)
+  const [aligning, setAligning] = useState(false)
   const actions = useKeepIssues(onRefresh)
   const selected = groups.find((g) => g.cause === cause) || groups[0]
   return (
@@ -268,10 +270,18 @@ export function ReviewGroups({ issues, initial, onRefresh, onOneByOne }) {
           {groups.length > 0 &&
             `${fmt(issues.total)} QSO(s) para revisar, em ${groups.length} ${groups.length === 1 ? 'motivo' : 'motivos'}.`}
         </p>
-        <Button kind="secondary" onClick={onRefresh}>
-          Recalcular
-        </Button>
+        <div className="u-badges">
+          <Button kind="secondary" onClick={() => setAligning(true)}>
+            Alinhar o WRL com o QRZ…
+          </Button>
+          <Button kind="secondary" onClick={onRefresh}>
+            Recalcular
+          </Button>
+        </div>
       </div>
+      {aligning && (
+        <AlignWrl onClose={() => setAligning(false)} onChanged={onRefresh} />
+      )}
       <Kept actions={actions} />
       {!selected ? (
         <Empty title="Fila limpa">

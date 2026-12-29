@@ -156,6 +156,27 @@
         "title": "AdvancedADIFSource",
         "type": "object"
       },
+      "AlignRequest": {
+        "properties": {
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "item_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Item Ids",
+            "type": "array"
+          }
+        },
+        "required": ["item_ids"],
+        "title": "AlignRequest",
+        "type": "object"
+      },
       "AssistedApplyRequest": {
         "properties": {
           "confirm": {
@@ -370,6 +391,17 @@
         },
         "required": ["action", "logical_ids"],
         "title": "BulkRequest",
+        "type": "object"
+      },
+      "ConfirmRequest": {
+        "properties": {
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
+          }
+        },
+        "title": "ConfirmRequest",
         "type": "object"
       },
       "ConnectionRequest": {
@@ -2091,7 +2123,7 @@
   "info": {
     "description": "Local-first QSO management, ADIF reconciliation, QSL evidence and audited logbook synchronization",
     "title": "PU2BRU QSO Manager API",
-    "version": "2.3.1"
+    "version": "2.4.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3780,6 +3812,160 @@
         },
         "summary": "Report",
         "tags": ["integrity"]
+      }
+    },
+    "/api/product/align/apply": {
+      "post": {
+        "operationId": "align_apply_api_product_align_apply_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlignRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Align Apply",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/align/history": {
+      "get": {
+        "operationId": "align_history_api_product_align_history_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Align History",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/align/history/{batch}/undo": {
+      "post": {
+        "operationId": "align_undo_api_product_align_history__batch__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch",
+            "required": true,
+            "schema": {
+              "title": "Batch",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Align Undo",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/align/job": {
+      "get": {
+        "operationId": "align_job_api_product_align_job_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Align Job",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/align/plan": {
+      "get": {
+        "description": "QSOs where WRL can receive the QRZ value. Reads local snapshots only.",
+        "operationId": "align_plan_api_product_align_plan_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Align Plan",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/align/stop": {
+      "post": {
+        "operationId": "align_stop_api_product_align_stop_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Align Stop",
+        "tags": ["product"]
       }
     },
     "/api/product/award-master/audit": {

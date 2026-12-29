@@ -1,0 +1,26 @@
+.u-align-list {
+  max-height: 36vh;
+  overflow-y: auto;
+}
+.u-align-list thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+.u-align-list tbody th small {
+  display: block;
+  font-weight: 400;
+}
+.u-align-list td {
+  vertical-align: top;
+}
+.u-align-list th,
+.u-align-list td {
+  padding-inline: 10px;
+}
+.u-align-list tbody th {
+  white-space: normal;
+}
+.u-align-list tbody td {
+  white-space: nowrap;
+}
