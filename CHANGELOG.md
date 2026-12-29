@@ -48,6 +48,24 @@
 
 # Changelog
 
+## [2.3.0] - 2026-12-28
+
+### Conciliação por motivo e novo detalhe do QSO
+
+- A Conciliação agrupa os casos por motivo, dos mais raros aos mais comuns. "Manter o QRZ e tirar da fila" resolve o grupo inteiro, é local e pode ser desfeito.
+- Um QSO tirado da fila volta se os dados dele mudarem. Uma decisão tomada sobre uma fila antiga é recusada.
+- A lista QSO por QSO e a Integridade continuam disponíveis e seguem as mesmas decisões.
+- O detalhe do QSO mostra as confirmações, só os campos que diferem e a situação no Master, com anterior, próximo e correções já preenchidas. Toda gravação remota continua com prévia e confirmação.
+
+## [2.2.0] - 2026-12-28
+
+### Painel com a rotina do dia
+
+- Três passos no Painel: atualizar as fontes, levar o eQSL para o QRZ e gerar o Master. "Fazer os passos restantes" para na revisão do eQSL, que continua pedindo confirmação antes de gravar.
+- Master e auditoria baixados juntos. A montagem é feita uma vez por conjunto de fontes e reaproveitada até algum log mudar.
+- O Painel avisa quando as fontes mudaram depois do último Master.
+- Ferramentas mostra os QSOs que ficaram fora do Master e os ajustes feitos, com motivo, busca e filtros.
+
 ## [2.1.0] - 2026-12-28
 
 ### Novo eQSL → QRZ

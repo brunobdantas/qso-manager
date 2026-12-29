@@ -764,6 +764,7 @@ export function IntegrityPage({ embedded = false, reviewQsos }) {
               <article className="u-integrity-history" key={x.id}>
                 <b>
                   {x.decision} · {x.provider}
+                  {x.qsos > 1 && ` · ${fmt(x.qsos)} QSOs`}
                 </b>
                 <small>{dt(x.created_at)}</small>
                 <p>{x.reason}</p>

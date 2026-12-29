@@ -97,7 +97,7 @@ export default function App900() {
           )
           await refresh()
           setBusy(false)
-          return
+          return job
         }
       }
     } catch (e) {
@@ -141,7 +141,7 @@ export default function App900() {
         setBusy(false)
         return
       }
-      await pollSyncJob(job.job_id)
+      return await pollSyncJob(job.job_id)
     } catch (e) {
       setMessage('Erro: ' + e.message)
       setBusy(false)
@@ -301,6 +301,7 @@ export default function App900() {
             {page === 'overview' && (
               <Overview
                 boot={boot}
+                indexing={indexing}
                 navigate={nav}
                 syncAll={syncAll}
                 busy={busy}

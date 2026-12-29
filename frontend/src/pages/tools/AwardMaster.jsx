@@ -1,7 +1,17 @@
 import React, { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { MasterItems } from '../../components/MasterItems.jsx'
 import { Badge, Button, Card, Notice } from '../../components/ui.jsx'
-import { downloadBlob } from '../../lib/api.ts'
 import { fmt } from '../../lib/format.ts'
+import {
+  downloadAudit,
+  downloadMaster,
+  downloadMasterAndAudit,
+  previewMaster,
+} from '../../lib/master.ts'
+import { routeParams } from '../../lib/route.ts'
+
+const VIEWS = ['summary', 'excluded', 'conflicts']
 
 export function AwardMaster({ status }) {
   const [qrzFile, setQrzFile] = useState(null),
@@ -9,7 +19,11 @@ export function AwardMaster({ status }) {
     [report, setReport] = useState(null),
     [busy, setBusy] = useState(''),
     [msg, setMsg] = useState(''),
-    [advanced, setAdvanced] = useState(false)
+    [advanced, setAdvanced] = useState(false),
+    [view, setView] = useState(() =>
+      VIEWS.includes(routeParams()[1]) ? routeParams()[1] : 'summary',
+    )
+  const client = useQueryClient()
   const providers = status?.providers || []
   const qrzSnap = providers.find((x) => x.provider === 'QRZ')?.snapshot || {}
   const lotwSnap = providers.find((x) => x.provider === 'LOTW')?.snapshot || {}
@@ -23,99 +37,52 @@ export function AwardMaster({ status }) {
   const ready = advanced ? uploadReady : snapshotReady
   const stamp = (v) => (v ? new Date(v).toLocaleString('pt-BR') : 'Nunca')
 
-  async function submit(kind, blob = false) {
-    if (!ready)
-      throw new Error(
-        advanced
-          ? 'Selecione os exports completos do QRZ e do LoTW.'
-          : 'Atualize QRZ e LoTW em Fontes antes de gerar o Master.',
-      )
-    let response
-    if (advanced) {
-      const path = {
-        preview: '/api/product/award-master/preview',
-        export: '/api/product/award-master/export',
-        audit: '/api/product/award-master/audit',
-      }[kind]
-      const form = new FormData()
-      form.append('qrz', qrzFile)
-      form.append('lotw', lotwFile)
-      response = await fetch(path, { method: 'POST', body: form })
-    } else {
-      const path = {
-        preview: '/api/product/award-master/snapshot/preview',
-        export: '/api/product/award-master/snapshot/export',
-        audit: '/api/product/award-master/snapshot/audit',
-      }[kind]
-      response = await fetch(path, { method: 'POST' })
-    }
-    if (!response.ok) {
-      let detail = await response.text()
-      try {
-        detail = JSON.parse(detail)?.detail || detail
-      } catch {}
-      throw new Error(detail || 'Falha ao montar o Master')
-    }
-    if (blob)
-      return {
-        blob: await response.blob(),
-        disposition: response.headers.get('content-disposition') || '',
-      }
-    return response.json()
-  }
-  async function preview() {
-    setBusy('preview')
+  const files = advanced ? { qrz: qrzFile, lotw: lotwFile } : null
+
+  async function run(kind, action) {
+    setBusy(kind)
     setMsg('')
+    try {
+      await action()
+    } catch (e) {
+      setMsg('Erro: ' + e.message)
+    } finally {
+      setBusy('')
+    }
+  }
+  async function validate() {
     setReport(null)
-    try {
-      const r = await submit('preview')
-      setReport(r)
-      const warnings = r.coverage?.warnings?.length || 0
-      setMsg(
-        r.safe_to_export
-          ? warnings
-            ? `Validação concluída com ${warnings} alerta(s) auditado(s). A exportação segura continua liberada.`
-            : 'Validação concluída: nenhuma regressão crítica foi detectada.'
-          : 'O Master exige revisão antes da exportação. Veja os bloqueios abaixo.',
-      )
-    } catch (e) {
-      setMsg('Erro: ' + e.message)
-    } finally {
-      setBusy('')
-    }
+    const r = await previewMaster(files)
+    setReport(r)
+    const n = r.coverage?.warnings?.length || 0
+    setMsg(
+      r.safe_to_export
+        ? n
+          ? `Validação concluída com ${n} alerta(s) auditado(s). A exportação segura continua liberada.`
+          : 'Validação concluída: nenhuma regressão crítica foi detectada.'
+        : 'O Master exige revisão antes da exportação. Veja os bloqueios abaixo.',
+    )
+    return r
   }
-  async function exportMaster() {
-    if (!report?.safe_to_export) return
-    setBusy('export')
-    setMsg('')
-    try {
-      const r = await submit('export', true)
-      const m = /filename="?([^";]+)"?/i.exec(r.disposition)
-      downloadBlob(m?.[1] || 'PU2BRU-UltimateAAC-MASTER.adi', r.blob)
-      setMsg('Master ADIF gerado. Nenhum log remoto foi alterado.')
-    } catch (e) {
-      setMsg('Erro: ' + e.message)
-    } finally {
-      setBusy('')
-    }
+  const exported = (text) => {
+    setMsg(text + ' Nenhum log remoto foi alterado.')
+    client.invalidateQueries({ queryKey: ['routine'] })
   }
-  async function exportAudit() {
-    setBusy('audit')
-    setMsg('')
-    try {
-      const r = await submit('audit', true)
-      const m = /filename="?([^";]+)"?/i.exec(r.disposition)
-      downloadBlob(
-        m?.[1] || 'PU2BRU-Award-Master-audit.csv',
-        r.blob,
-        'text/csv;charset=utf-8',
-      )
-    } catch (e) {
-      setMsg('Erro: ' + e.message)
-    } finally {
-      setBusy('')
-    }
-  }
+  const preview = () => run('preview', validate)
+  // Validates first, so a blocked Master shows why instead of a bare error.
+  const exportBoth = () =>
+    run('both', async () => {
+      const r = report || (await validate())
+      if (!r.safe_to_export) return
+      await downloadMasterAndAudit(files)
+      exported('Master ADIF e auditoria CSV baixados.')
+    })
+  const exportMaster = () =>
+    run('export', async () => {
+      await downloadMaster(files)
+      exported('Master ADIF gerado.')
+    })
+  const exportAudit = () => run('audit', () => downloadAudit(files))
   function clear() {
     setQrzFile(null)
     setLotwFile(null)
@@ -131,7 +98,11 @@ export function AwardMaster({ status }) {
     merge = report?.merge || {},
     conf = report?.conflicts || {},
     regs = report?.coverage?.blocking_regressions || [],
-    warnings = report?.coverage?.warnings || []
+    warnings = report?.coverage?.warnings || [],
+    left = merge.lotw_only_unconfirmed_excluded,
+    since = report?.last_export
+      ? merge.master_records - report.last_export.records
+      : null
   return (
     <div className="u-tool">
       <div className="u-tool-intro">
@@ -240,27 +211,33 @@ export function AwardMaster({ status }) {
         </>
       )}
       <div className="u-master-actions">
-        <Button disabled={!ready || !!busy} onClick={preview}>
+        <Button
+          disabled={!ready || !!busy || report?.safe_to_export === false}
+          onClick={exportBoth}
+        >
+          {busy === 'both' ? 'Montando…' : 'Baixar Master e auditoria'}
+        </Button>
+        <Button kind="secondary" disabled={!ready || !!busy} onClick={preview}>
           {busy === 'preview'
             ? 'Validando…'
             : advanced
-              ? 'Validar arquivos externos'
-              : 'Validar fontes carregadas'}
+              ? 'Só validar os arquivos'
+              : 'Só validar'}
         </Button>
-        <Button
-          kind="secondary"
+        <button
+          className="u-text-link"
           disabled={!report?.safe_to_export || !!busy}
           onClick={exportMaster}
         >
-          {busy === 'export' ? 'Gerando…' : 'Baixar Master seguro'}
-        </Button>
-        <Button
-          kind="secondary"
+          {busy === 'export' ? 'gerando…' : 'só o Master'}
+        </button>
+        <button
+          className="u-text-link"
           disabled={!report || !!busy}
           onClick={exportAudit}
         >
-          {busy === 'audit' ? 'Gerando…' : 'Baixar auditoria CSV'}
-        </Button>
+          {busy === 'audit' ? 'gerando…' : 'só a auditoria CSV'}
+        </button>
         <button
           className="u-text-link"
           disabled={!!busy}
@@ -289,15 +266,44 @@ export function AwardMaster({ status }) {
           {msg}
         </Notice>
       )}
-      {report && (
+      {!advanced && snapshotReady && (
+        <div className="u-tabs" role="tablist" aria-label="Conteúdo do Master">
+          {[
+            ['summary', 'Resumo', null],
+            ['excluded', 'Fora do Master', left],
+            ['conflicts', 'Ajustes feitos', conf.total],
+          ].map(([id, label, n]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={view === id}
+              className={view === id ? 'active' : ''}
+              onClick={() => setView(id)}
+            >
+              {label} {n != null && <b>{fmt(n)}</b>}
+            </button>
+          ))}
+        </div>
+      )}
+      {!advanced && snapshotReady && view !== 'summary' && (
+        <MasterItems key={view} kind={view} />
+      )}
+      {!report && !advanced && snapshotReady && view === 'summary' && (
+        <p className="u-muted">
+          O resumo aparece depois de validar ou baixar o Master.
+        </p>
+      )}
+      {report && (advanced || view === 'summary') && (
         <>
           <div className="u-metrics static">
             <div>
               <span>QSOs no Master</span>
               <b>{fmt(merge.master_records)}</b>
               <small>
-                {fmt(merge.matched_pairs)} pareados ·{' '}
-                {fmt(merge.lotw_only_unconfirmed_excluded)} deixados de fora
+                {!!since &&
+                  `${since > 0 ? '+' : ''}${fmt(since)} desde o último · `}
+                {fmt(merge.matched_pairs)} pareados · {fmt(left)} deixados de
+                fora
               </small>
             </div>
             <div>

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from ..adapters.cloud_logs import CloudProviderError
 from ..services.eqsl_auto_service import EqslAutoRoutine
 from ..services.award_master_service import AwardMasterError, AwardMasterService
+from ..services.award_master_session import AwardMasterSession
 from ..services.parallel_sync_service import parallel_sync
 from ..services.qso_manager_activity import QSOManagerActivityStore
 from ..services.product_service import ProductService
@@ -74,6 +75,12 @@ def status():
     return _run(lambda: ProductService().status())
 
 
+@router.get("/routine")
+def routine():
+    """Pending work of the daily routine. Reads local snapshots only."""
+    return _run(lambda: ProductService().routine())
+
+
 @router.get("/diagnostics")
 def diagnostics():
     return _run(lambda: ProductService().diagnostics())
@@ -90,8 +97,31 @@ def issues(
     offset: int = Query(default=0, ge=0),
     kind: str = "",
     q: str = "",
+    cause: str = "",
 ):
-    return _run(lambda: ProductService().issues(limit=limit, offset=offset, kind=kind, q=q))
+    return _run(lambda: ProductService().issues(limit=limit, offset=offset, kind=kind, q=q, cause=cause))
+
+
+class KeepIssuesRequest(BaseModel):
+    cause: str = Field(default="", max_length=40)
+    logical_ids: List[str] = Field(default_factory=list, max_length=10000)
+    expected: int = Field(ge=1)
+
+
+@router.post("/issues/keep")
+def keep_issues(request: KeepIssuesRequest):
+    """Local decision: no logbook is changed."""
+    return _run(lambda: ProductService().keep_issues(request.cause, request.logical_ids, request.expected))
+
+
+@router.get("/issues/kept")
+def kept_issues():
+    return _run(lambda: {"batches": ProductService()._review_decisions().batches()})
+
+
+@router.post("/issues/kept/{batch}/undo")
+def undo_kept_issues(batch: str):
+    return _run(lambda: ProductService().undo_kept_issues(batch))
 
 
 @router.get("/qsl")
@@ -195,7 +225,7 @@ def log(
 
 @router.get("/log/{logical_id}")
 def log_detail(logical_id: str):
-    return _run(lambda: ProductService()._workspace().get(logical_id))
+    return _run(lambda: ProductService().qso_detail(logical_id))
 
 
 @router.put("/connections/{provider}")
@@ -356,8 +386,23 @@ async def award_master_audit(
 @router.post("/award-master/snapshot/preview")
 def award_master_snapshot_preview():
     try:
-        result = AwardMasterService().build_from_snapshots()
-        return result["report"]
+        return AwardMasterSession().preview()
+    except AwardMasterError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.get("/award-master/snapshot/items")
+def award_master_snapshot_items(
+    kind: str = Query(default="excluded", pattern="^(excluded|conflicts)$"),
+    q: str = Query(default="", max_length=40),
+    band: str = Query(default="", max_length=12),
+    mode: str = Query(default="", max_length=20),
+    reason: str = Query(default="", max_length=20),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+):
+    try:
+        return AwardMasterSession().items(kind, q, band, mode, reason, limit, offset)
     except AwardMasterError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
@@ -365,7 +410,7 @@ def award_master_snapshot_preview():
 @router.post("/award-master/snapshot/export")
 def award_master_snapshot_export():
     try:
-        result = AwardMasterService().certified_export_from_snapshots()
+        result = AwardMasterSession().certified_export()
         stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
         filename = f"PU2BRU-UltimateAAC-MASTER-{stamp}.adi"
         return Response(
@@ -385,11 +430,10 @@ def award_master_snapshot_export():
 @router.post("/award-master/snapshot/audit")
 def award_master_snapshot_audit():
     try:
-        service = AwardMasterService()
-        result = service.build_from_snapshots()
+        content = AwardMasterSession().audit_csv()
         stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
         return Response(
-            content=service.audit_csv(result),
+            content=content,
             media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="PU2BRU-Award-Master-audit-{stamp}.csv"'},
         )
