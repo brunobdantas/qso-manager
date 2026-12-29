@@ -252,7 +252,7 @@ export function AlignWrl({ onClose, onChanged }) {
     <div className="u-modal-bg">
       <div
         className="u-modal"
-        style={{ maxWidth: 860 }}
+        style={{ width: 'min(860px, 94vw)', maxWidth: 860 }}
         aria-label="Alinhar o WRL com o QRZ"
         {...dialog}
       >
