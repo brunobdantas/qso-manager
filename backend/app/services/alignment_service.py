@@ -6,6 +6,9 @@ confirms a value that is not the QRZ one, the QSO is only shown for review.
 
 Every write is preceded by a live read and by a line in a journal with the old
 values, so a batch can be undone, also after a crash.
+
+Values that WRL lacks, or holds in a shorter form, come in a group of their own:
+filling them replaces nothing.
 """
 from __future__ import annotations
 
@@ -16,11 +19,14 @@ import threading
 import time
 import uuid
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set
 
+from ..adapters.cloud_logs import CloudRateLimitError
 from .integrity_service import _hash
+from .iota_groups import iota_outside_entities
 from .online_service import OnlineService
 from .qso_manager_activity import QSOManagerActivityStore
 from .qso_manager_workspace import QSOManagerWorkspace
@@ -34,9 +40,16 @@ IDENTITY = ("CALL", "QSO_DATE", "TIME_ON", "BAND")
 # Grids that QRZ was seen filling in for a whole country (28/12/2026).
 DEFAULT_GRIDS = {
     "GH49EQ", "GH45AS", "IN80DJ", "FF75QQ", "JN62KS", "KO85SS", "KO86MA", "EM17IQ", "OO62MG", "KN59RB",
+    # Seen on 29/12/2026, each for stations far from it.
+    "FF74DL", "FF46RQ", "GH28XL", "IL27GW", "IO91VL", "JN18EU", "JO20LW", "JO55TN", "KO02MG", "PM85IO", "PM86TF",
+    "FF75", "GH49", "IN80", "JN62",
 }
 # Only here is STATE a code that awards use; elsewhere QRZ holds free text ("D", "Att").
 STATE_COUNTRIES = ("UNITED STATES", "USA", "ALASKA", "HAWAII", "CANADA", "BRAZIL")
+_IOTA = re.compile(r"(?:AF|AN|AS|EU|NA|OC|SA)-\d{3}")
+# QRZ fills these back in by itself after they were cleared there (29/12/2026).
+CLEARED_IOTAS = {("EB5AG", "EU-093")}
+ALREADY = "já estava igual ao QRZ"
 RUNNING = {"queued", "running"}
 
 
@@ -86,8 +99,11 @@ class LotwReferee:
 
 
 class AlignmentService:
-    # WRL accepts 60 writes a minute; stay under it.
+    # WRL accepts 60 writes a minute; stay under it, whatever the number of workers.
     WRITE_INTERVAL = 1.1
+    WORKERS = 3
+    # A longer wait means that the limit of the day is spent.
+    MAX_RATE_WAIT = 120.0
     MAX_CONSECUTIVE_FAILURES = 3
 
     _lock = threading.RLock()
@@ -98,6 +114,9 @@ class AlignmentService:
         self.snapshots = self.online.snapshots
         self.sleep = sleep
         self.journals: Path = self.snapshots.root / "alignment"
+        self._journal_lock = threading.Lock()
+        self._pace_lock = threading.Lock()
+        self._next_write = 0.0
 
     # ----- plan -----------------------------------------------------------
 
@@ -137,12 +156,63 @@ class AlignmentService:
             return "default_grid"
         return "unproven"
 
+    def _fill(
+        self, row: Dict[str, Any], qrz: Dict[str, Any], wrl: Dict[str, Any], referee: LotwReferee, defaults: Set[str],
+        with_iota: bool,
+    ) -> List[Dict[str, Any]]:
+        """What QRZ has and WRL lacks. Doubtful values are left out: WRL is right to be silent."""
+        changes: List[Dict[str, Any]] = []
+
+        def add(field: str, old: Any, new: str) -> None:
+            changes.append({"field": field, "from": _text(old), "to": new})
+
+        grid, held = _text(qrz.get("GRIDSQUARE")), _text(wrl.get("GRIDSQUARE"))
+        longer = len(grid) > len(held) and grid.upper().startswith(held.upper())
+        if longer and _GRID.fullmatch(grid.upper()) and len(grid) <= 8 and not grid.upper().startswith("AA00"):
+            if grid.upper()[:6] not in defaults:
+                confirmed = "" if held else referee.value(row, "GRIDSQUARE")
+                if not confirmed or confirmed[:4] == grid.upper()[:4]:
+                    add("GRIDSQUARE", held, grid)
+        state = _text(qrz.get("STATE")).upper()
+        country = _text(row.get("country")).upper()
+        if state and not _text(wrl.get("STATE")):
+            if country.startswith(STATE_COUNTRIES):
+                fits = re.fullmatch(r"[A-Z]{2}", state) and referee.value(row, "STATE") in ("", state)
+            else:
+                # Many stations put their own country here ("IT", "CZ").
+                fits = re.fullmatch(r"[A-Z0-9]{2,3}", state) and not country.startswith(state) and (country, state) != (
+                    "GERMANY", "DE")
+            if fits:
+                add("STATE", "", state)
+        iota = _text(qrz.get("IOTA")).upper()
+        if with_iota and _IOTA.fullmatch(iota) and not _text(wrl.get("IOTA")):
+            foreign = iota_outside_entities(iota, [_text(qrz.get("DXCC"))])
+            if not foreign and (_text(row.get("call")).upper(), iota) not in CLEARED_IOTAS:
+                add("IOTA", "", iota)
+        return changes
+
     def _items(self) -> List[Dict[str, Any]]:
         workspace = self.online._workspace()
         rows, _ = workspace._cached()
         referee = LotwReferee(self.snapshots.load("LOTW").get("records") or [])
         defaults = DEFAULT_GRIDS | self._suspicious_grids(rows, referee)
+        # A copy made by an older version says nothing about the IOTA on WRL.
+        with_iota = any("APP_WRL_DXCC" in r for r in self.snapshots.load(TARGET).get("records") or [])
         items = []
+
+        def append(row: Dict[str, Any], group: str, reason: Optional[str], changes: List[Dict[str, Any]]) -> None:
+            source = row["source_records"][TARGET]
+            items.append({
+                "item_id": _hash(
+                    TARGET, source["external_id"], [[c["field"], _text(c["from"]), _text(c["to"])] for c in changes]),
+                "logical_id": row["logical_id"],
+                "external_id": source["external_id"],
+                "call": row["call"], "date": row["date"], "time": row["time"],
+                "band": row["band"], "mode": row["mode"],
+                "group": group, "reason": reason, "changes": changes,
+                "identity": {k: source["record"].get(k) for k in IDENTITY},
+            })
+
         for row in rows:
             refs = row.get("refs") or {}
             if "QRZ" not in refs or TARGET not in refs or row.get("duplicate"):
@@ -152,9 +222,13 @@ class AlignmentService:
                 for c in changes_of(workspace, row)
                 if c["field"] in FIELDS and TARGET in c["others"] and _text(c["qrz"])
             ]
-            external_id = (row["source_records"][TARGET] or {}).get("external_id")
-            if not changes or not external_id:
+            if not (row["source_records"][TARGET] or {}).get("external_id"):
                 continue
+            missing = self._fill(
+                row, row["source_records"]["QRZ"]["record"], row["source_records"][TARGET]["record"],
+                referee, defaults, with_iota)
+            if missing:
+                append(row, "fill", None, missing)
             judged = [(self._judge(row, change, referee, defaults), change) for change in changes]
             # Free text in STATE is not a disagreement worth showing.
             judged = [(verdict, change) for verdict, change in judged if verdict != "state_text"]
@@ -163,22 +237,13 @@ class AlignmentService:
             verdicts, changes = [v for v, _ in judged], [c for _, c in judged]
             blocked = next((v for v in verdicts if v not in ("confirmed", "unproven")), None)
             group = "review" if blocked else ("unproven" if "unproven" in verdicts else "confirmed")
-            target = row["source_records"][TARGET]["record"]
-            items.append({
-                "item_id": _hash(TARGET, external_id, [[c["field"], _text(c["from"]), _text(c["to"])] for c in changes]),
-                "logical_id": row["logical_id"],
-                "external_id": external_id,
-                "call": row["call"], "date": row["date"], "time": row["time"],
-                "band": row["band"], "mode": row["mode"],
-                "group": group, "reason": blocked, "changes": changes,
-                "identity": {k: target.get(k) for k in IDENTITY},
-            })
+            append(row, group, blocked, changes)
         items.sort(key=lambda i: (i["date"], i["time"]), reverse=True)
         return items
 
     def plan(self) -> Dict[str, Any]:
         items = self._items()
-        groups = {name: [i for i in items if i["group"] == name] for name in ("confirmed", "unproven", "review")}
+        groups = {name: [i for i in items if i["group"] == name] for name in ("confirmed", "fill", "unproven", "review")}
         return {
             "target": TARGET,
             "groups": groups,
@@ -207,12 +272,19 @@ class AlignmentService:
         missing = [i for i in wanted if i not in found]
         if missing:
             raise ValueError(f"A lista mudou: {len(missing)} QSO(s) não estão mais nela. Confira de novo antes de gravar.")
-        entries = [{
-            **{k: found[i][k] for k in ("external_id", "call", "date", "time", "band", "mode", "identity")},
-            "before": {c["field"]: c["from"] for c in found[i]["changes"]},
-            "after": {c["field"]: c["to"] for c in found[i]["changes"]},
-        } for i in wanted]
-        return self._launch("align", uuid.uuid4().hex[:16], entries, confirm, background)
+        # One write per contact, also when it is in two groups.
+        entries: Dict[str, Dict[str, Any]] = {}
+        for item in (found[i] for i in wanted):
+            entry = entries.setdefault(item["external_id"], {
+                **{k: item[k] for k in ("external_id", "call", "date", "time", "band", "mode", "identity")},
+                "before": {}, "after": {},
+            })
+            entry["before"].update({c["field"]: c["from"] for c in item["changes"]})
+            entry["after"].update({c["field"]: c["to"] for c in item["changes"]})
+        # A day has a limited number of writes: a more precise grid is what can wait.
+        ordered = sorted(entries.values(), key=lambda e: set(e["after"]) == {"GRIDSQUARE"} and bool(e["before"]["GRIDSQUARE"])
+                         and e["after"]["GRIDSQUARE"].upper().startswith(e["before"]["GRIDSQUARE"].upper()))
+        return self._launch("align", uuid.uuid4().hex[:16], ordered, confirm, background)
 
     def start_undo(self, batch: str, confirm: bool = False, background: bool = True) -> Dict[str, Any]:
         journal = self._read(batch)
@@ -252,41 +324,62 @@ class AlignmentService:
         done: List[Dict[str, Any]] = []
         skipped: List[Dict[str, Any]] = []
         errors: List[Dict[str, Any]] = []
-        stopped: Optional[str] = None
+        state: Dict[str, Any] = {"stopped": None, "failures": 0, "processed": 0, "same": []}
+        lock = threading.Lock()
         self._set(status="running")
+
+        def one(adapter: Any, entry: Dict[str, Any]) -> None:
+            with cls._lock:
+                if cls._job and cls._job["stop"]:
+                    state["stopped"] = state["stopped"] or "Parado por você."
+            if state["stopped"]:
+                return
+            label = {k: entry.get(k) for k in ("call", "date", "time", "band")}
+            reason = error = None
+            limited = False
+            try:
+                reason = self._write(adapter, kind, batch, entry)
+            except CloudRateLimitError as exc:
+                error, limited = exc, True
+            except Exception as exc:
+                error = exc
+            with lock:
+                state["processed"] += 1
+                if limited:
+                    state["stopped"] = (
+                        "O WRL não aceita mais gravações por enquanto (o limite é de 5.000 por dia). "
+                        "O que falta continua na lista para depois."
+                    )
+                    state["processed"] -= 1
+                elif error:
+                    state["failures"] += 1
+                    errors.append({**label, "error": str(error)[:300]})
+                    # Nothing has worked yet, or it keeps failing: do not insist.
+                    if not done or state["failures"] >= self.MAX_CONSECUTIVE_FAILURES:
+                        state["stopped"] = "O WRL recusou a gravação. Nada mais foi enviado."
+                else:
+                    state["failures"] = 0
+                    if reason:
+                        skipped.append({**label, "reason": reason})
+                        if reason == ALREADY:
+                            state["same"].append(entry)
+                    else:
+                        done.append(entry)
+                self._set(
+                    processed=state["processed"], updated=len(done), skipped=skipped[-200:], errors=errors[-200:],
+                )
+
+        stopped: Optional[str] = None
         try:
             with self.online._sync_lock(TARGET):
-                failures = 0
                 with self.online._adapter(TARGET) as adapter:
-                    for position, entry in enumerate(entries):
-                        with cls._lock:
-                            if cls._job and cls._job["stop"]:
-                                stopped = "Parado por você."
-                                break
-                        label = {k: entry.get(k) for k in ("call", "date", "time", "band")}
-                        try:
-                            reason = self._write(adapter, kind, batch, entry)
-                            failures = 0
-                            if reason:
-                                skipped.append({**label, "reason": reason})
-                            else:
-                                done.append(entry)
-                        except Exception as exc:
-                            failures += 1
-                            errors.append({**label, "error": str(exc)[:300]})
-                            # Nothing has worked yet, or it keeps failing: do not insist.
-                            if not done or failures >= self.MAX_CONSECUTIVE_FAILURES:
-                                stopped = "O WRL recusou a gravação. Nada mais foi enviado."
-                        self._set(
-                            processed=position + 1, updated=len(done),
-                            skipped=skipped[-200:], errors=errors[-200:],
-                        )
-                        if stopped:
-                            break
-                        if position + 1 < len(entries):
-                            self.sleep(self.WRITE_INTERVAL)
-                if done:
-                    self._patch_snapshot(done)
+                    # The first one goes alone: it shows whether WRL accepts these writes.
+                    one(adapter, entries[0])
+                    with ThreadPoolExecutor(max_workers=self.WORKERS, thread_name_prefix="wrl-align") as pool:
+                        list(pool.map(lambda entry: one(adapter, entry), entries[1:]))
+                if done or state["same"]:
+                    self._patch_snapshot(done + state["same"])
+            stopped = state["stopped"]
         except Exception as exc:
             logger.warning("WRL alignment failed", exc_info=True)
             stopped = str(exc)[:300]
@@ -310,15 +403,36 @@ class AlignmentService:
             return "o valor mudou no WRL depois da última atualização"
         self._log(batch, {"event": "intent", "kind": kind, **entry})
         if not already:
-            adapter.update_qso(entry["external_id"], entry["after"])
+            self._send(adapter, entry, live)
             after = adapter.fetch_contact(entry["external_id"])
             wrong = [f for f, v in entry["after"].items() if not _same(f, after.get(f), v)]
             if wrong:
                 raise RuntimeError("O WRL aceitou, mas não guardou: " + ", ".join(wrong))
         elif kind == "align":
-            return "já estava igual ao QRZ"
+            return ALREADY
         self._log(batch, {"event": "done", "kind": kind, "external_id": entry["external_id"]})
         return None
+
+    def _wait_turn(self) -> None:
+        with self._pace_lock:
+            now = time.monotonic()
+            turn = max(now, self._next_write)
+            self._next_write = turn + self.WRITE_INTERVAL
+        if turn > now:
+            self.sleep(turn - now)
+
+    def _send(self, adapter: Any, entry: Dict[str, Any], live: Dict[str, Any]) -> None:
+        self._wait_turn()
+        try:
+            adapter.update_qso(entry["external_id"], entry["after"], record=live)
+        except CloudRateLimitError as exc:
+            if not exc.retry_after or exc.retry_after > self.MAX_RATE_WAIT:
+                raise
+            # Refused before anything was written, so it is safe to send it once more.
+            with self._pace_lock:
+                self._next_write = max(self._next_write, time.monotonic() + exc.retry_after + 0.5)
+            self._wait_turn()
+            adapter.update_qso(entry["external_id"], entry["after"], record=live)
 
     def _patch_snapshot(self, done: Sequence[Dict[str, Any]]) -> None:
         """Show the verified values without another two-minute download."""
@@ -344,7 +458,7 @@ class AlignmentService:
     def _log(self, batch: str, event: Dict[str, Any]) -> None:
         self.journals.mkdir(parents=True, exist_ok=True)
         line = json.dumps({"at": datetime.now(UTC).isoformat(), **event}, ensure_ascii=False, default=str)
-        with self._path(batch).open("a", encoding="utf-8") as handle:
+        with self._journal_lock, self._path(batch).open("a", encoding="utf-8") as handle:
             handle.write(line + "\n")
 
     def _read(self, batch: str) -> Dict[str, Any]:

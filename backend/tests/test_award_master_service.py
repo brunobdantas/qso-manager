@@ -1123,10 +1123,12 @@ def iota_qso(call, dxcc, iota="", **fields):
     # The QRZ group fits, the confirmed LoTW one does not.
     ("G0VUH", ("223", "EU-005"), ("223", "EU-001"), "EU-005"),
     ("PY2GM", ("108", "AF-001"), ("108", "AF-001"), ""),
+    ("T77NC", ("278", "EU-155"), ("278", ""), ""),
     # The sources disagree on the country: Sardinia is valid for QRZ's.
     ("IS0UDF", ("225", "EU-024"), ("248", "EU-024"), "EU-024"),
-    # Nothing to judge by: unknown group, no country, or at sea.
     ("IW4BPE", ("248", "EU-155"), ("248", "EU-155"), "EU-155"),
+    # Nothing to judge by: unknown group, no country, or at sea.
+    ("DO1KRT", ("230", "EU-999"), ("230", "EU-999"), "EU-999"),
     ("DO1KRT", ("", "EU-001"), ("", "EU-001"), "EU-001"),
     ("DO1KRT/MM", ("230", "EU-001"), ("230", "EU-001"), "EU-001"),
 ])

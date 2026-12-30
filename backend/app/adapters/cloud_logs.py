@@ -22,6 +22,14 @@ class CloudProviderError(RuntimeError):
     pass
 
 
+class CloudRateLimitError(CloudProviderError):
+    """The provider refused the request before doing anything; it may be sent again."""
+
+    def __init__(self, message: str, retry_after: Optional[float] = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
 def ensure_success(response: httpx.Response, label: str) -> None:
     """Raise on an HTTP error without the request URL, which may hold a password."""
     if response.is_error:
@@ -231,7 +239,11 @@ class WRLCloudAdapter(CloudLogAdapter):
                     time.sleep(delay)
                 continue
             if response.status_code == 429:
-                raise CloudProviderError("WRL rate limit reached; retry after " + response.headers.get("Retry-After", "?") + " seconds")
+                wait = response.headers.get("Retry-After", "")
+                raise CloudRateLimitError(
+                    f"WRL rate limit reached; retry after {wait or '?'} seconds",
+                    float(wait) if re.fullmatch(r"\d+(\.\d+)?", wait) else None,
+                )
             if method.upper() == "GET":
                 self._observe_rate_headers(response.headers)
             if response.status_code == 204 or not response.content:
@@ -301,7 +313,19 @@ class WRLCloudAdapter(CloudLogAdapter):
             "COMMENT": contact.get("notes"), "NAME": contact.get("name"), "QTH": contact.get("qth"),
             "STATION_CALLSIGN": contact.get("stationCallsign"), "MY_GRIDSQUARE": contact.get("myGridsquare"),
             "APP_WRL_ID": contact.get("id"), "APP_WRL_LOGBOOK_ID": contact.get("logbookId"),
+            # Not under DXCC: WRL works it out by itself and does not accept it back.
+            "APP_WRL_DXCC": contact.get("dxcc"),
         }
+        activities = contact.get("theirActivities") or []
+        islands = [a for a in activities if str(a.get("type") or "").upper() == "IOTA" and a.get("ref")]
+        if islands:
+            record["IOTA"] = str(islands[0]["ref"]).upper()
+        others = [
+            {"type": a.get("type"), "ref": a["ref"], "isPrimary": bool(a.get("isPrimary"))}
+            for a in activities if a.get("ref") and a not in islands[:1]
+        ]
+        if others:
+            record["APP_WRL_OTHER_ACTIVITIES"] = others
         return {k: v for k, v in record.items() if v is not None and v != ""}
 
     @staticmethod
@@ -760,6 +784,16 @@ class WRLCloudAdapter(CloudLogAdapter):
         for key, value in changes.items():
             if key in mapping:
                 payload[mapping[key]] = value
+        if "IOTA" in changes:
+            # WRL replaces the whole list: the live record is needed to keep parks and summits.
+            if record is None:
+                raise CloudProviderError("WRL needs the current contact to change its IOTA")
+            activities = [
+                {k: v for k, v in a.items() if v is not None} for a in record.get("APP_WRL_OTHER_ACTIVITIES") or []
+            ]
+            if changes["IOTA"]:
+                activities.append({"type": "IOTA", "ref": str(changes["IOTA"]).upper()})
+            payload["theirActivities"] = activities
         if "QSO_DATE" in changes or "TIME_ON" in changes:
             raise CloudProviderError("WRL time update needs the complete original date/time context; use the managed QSO action instead")
         if not payload:

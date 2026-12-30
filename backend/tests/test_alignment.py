@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from app.adapters.cloud_logs import CloudProviderError, WRLCloudAdapter
+from app.adapters.cloud_logs import CloudProviderError, CloudRateLimitError, WRLCloudAdapter
 from app.services.alignment_service import AlignmentService
 from app.services.cloud_snapshot_store import CloudSnapshotStore
 from app.services.credential_store import CredentialStore
@@ -176,3 +176,129 @@ def test_wrl_contact_is_read_by_id():
     assert adapter.fetch_contact("a")["GRIDSQUARE"] == "EN84"
     with pytest.raises(CloudProviderError):
         adapter.fetch_contact("b")
+
+
+@pytest.fixture
+def filling(setup):
+    """The same service, with QSOs where WRL has less than QRZ."""
+    service, wrl = setup
+    cases = {
+        # call: (QRZ, WRL)
+        "K1LONG": (qso("K1LONG", "EN94WJ", "MN", IOTA="NA-067", DXCC="291"), qso("K1LONG", "EN94")),
+        "K2SAME": (qso("K2SAME", "EN94", "MN"), qso("K2SAME", "EN94WJ", "MN")),
+        "PY2X": (qso("PY2X", "GH49EQ", "SÃ", COUNTRY="Brazil", IOTA="AF-001", DXCC="108"), qso("PY2X", "GH49")),
+        "I2X": (qso("I2X", "JN45", "IT", COUNTRY="Italy", IOTA="none"), qso("I2X", "JN45")),
+        "K6BOTH": (qso("K6BOTH", "CN85", "OR"), qso("K6BOTH", "FN31")),
+    }
+    contacts = [{**v[1], "APP_WRL_ID": "id-" + c, "APP_WRL_DXCC": 291} for c, v in cases.items()]
+    service.snapshots.save("QRZ", [{**v[0], "APP_QRZLOG_LOGID": str(i)} for i, v in enumerate(cases.values(), 1)], FULL)
+    service.snapshots.save("WRL", contacts, FULL)
+    service.snapshots.save("LOTW", [], FULL)
+    QSOManagerWorkspace.invalidate_cache()
+    wrl.live = {r["APP_WRL_ID"]: dict(r) for r in contacts}
+    return service, wrl
+
+
+def filled(service):
+    return {i["call"]: {c["field"]: c["to"] for c in i["changes"]} for i in service.plan()["groups"]["fill"]}
+
+
+def test_only_trustworthy_values_fill_what_wrl_lacks(filling):
+    service, _ = filling
+    assert filled(service) == {
+        "K1LONG": {"GRIDSQUARE": "EN94WJ", "STATE": "MN", "IOTA": "NA-067"},
+        "K6BOTH": {"STATE": "OR"},
+    }
+
+
+@pytest.mark.parametrize("call, dxcc, iota, kept", [
+    ("T77NC", "278", "EU-155", False),  # San Marino has no islands
+    ("IW4BPE", "248", "EU-155", True),
+    ("EB5AG", "281", "EU-093", False),  # cleared by hand, and QRZ brings it back
+    ("EA5XX", "281", "EU-093", True),
+])
+def test_wrong_iotas_that_qrz_still_returns_stay_out(filling, call, dxcc, iota, kept):
+    service, _ = filling
+    service.snapshots.save("QRZ", [{**qso(call, "", "", IOTA=iota, DXCC=dxcc), "APP_QRZLOG_LOGID": "1"}], FULL)
+    service.snapshots.save("WRL", [{**qso(call, "", ""), "APP_WRL_ID": "x", "APP_WRL_DXCC": int(dxcc)}], FULL)
+    QSOManagerWorkspace.invalidate_cache()
+    assert filled(service) == ({call: {"IOTA": iota}} if kept else {})
+
+
+def test_longer_grids_are_written_after_the_empty_fields(filling, monkeypatch):
+    service, _ = filling
+    service.snapshots.save("QRZ", [
+        {**qso("K1GRID", "EN94WJ", "MN"), "APP_QRZLOG_LOGID": "1"}, {**qso("K2STATE", "EN94", "MN"), "APP_QRZLOG_LOGID": "2"},
+    ], FULL)
+    service.snapshots.save("WRL", [
+        {**qso("K1GRID", "EN94", "MN"), "APP_WRL_ID": "a"}, {**qso("K2STATE", "EN94"), "APP_WRL_ID": "b"},
+    ], FULL)
+    QSOManagerWorkspace.invalidate_cache()
+    sent = []
+    monkeypatch.setattr(service, "_launch", lambda kind, batch, entries, *rest: sent.extend(e["call"] for e in entries))
+    ids = {i["call"]: i["item_id"] for i in service.plan()["groups"]["fill"]}
+    service.start([ids["K1GRID"], ids["K2STATE"]], confirm=True)
+    assert sent == ["K2STATE", "K1GRID"]
+
+
+def test_iota_waits_for_a_download_that_reads_it(filling):
+    service, _ = filling
+    rows = service.snapshots.load("WRL")["records"]
+    service.snapshots.save("WRL", [{k: v for k, v in r.items() if k != "APP_WRL_DXCC"} for r in rows], FULL)
+    QSOManagerWorkspace.invalidate_cache()
+    assert "IOTA" not in filled(service)["K1LONG"]
+
+
+def test_a_qso_in_two_groups_is_written_once_and_undone_whole(filling):
+    service, wrl = filling
+    before = {k: dict(v) for k, v in wrl.live.items()}
+    chosen = ids(service, "fill") + ids(service, "unproven")
+    assert len(chosen) == 3
+    job = service.start(chosen, confirm=True, background=False)
+    assert (job["status"], job["total"], job["updated"]) == ("succeeded", 2, 2)
+    assert ("id-K6BOTH", {"STATE": "OR", "GRIDSQUARE": "CN85"}) in wrl.updates
+    assert filled(service) == {}
+    service.start_undo(service.history()[0]["batch"], confirm=True, background=False)
+    assert {k: {f: v for f, v in r.items() if v} for k, r in wrl.live.items()} == before
+
+
+@pytest.mark.parametrize("wait,updated", [(30, 2), (None, 1), (40000, 1)])
+def test_the_minute_limit_is_waited_for_and_the_day_limit_ends_the_run(filling, monkeypatch, wait, updated):
+    service, wrl = filling
+    real, tries = wrl.update_qso, []
+
+    def limited(external_id, changes, record=None):
+        tries.append(external_id)
+        if len(tries) == 2:
+            raise CloudRateLimitError("limit", wait)
+        real(external_id, changes)
+
+    monkeypatch.setattr(wrl, "update_qso", limited)
+    job = service.start(ids(service, "fill"), confirm=True, background=False)
+    assert job["updated"] == updated and job["errors"] == []
+    assert bool(job["stopped"]) == (updated == 1)
+    assert len(filled(service)) == 2 - updated
+
+
+def test_wrl_iota_keeps_the_other_activities():
+    adapter = WRLCloudAdapter({"api_key": "x"})
+    sent = []
+    contact = {"id": "a", "call": "K1OK", "dxcc": 291, "theirActivities": [
+        {"type": "POTA", "ref": "US-0662", "name": "Park", "isPrimary": True},
+        {"type": "IOTA", "ref": "NA-001", "name": "Island", "isPrimary": False},
+    ]}
+
+    def request(method, path, json=None):
+        sent.append(json)
+        return {"data": contact}
+
+    adapter._request = request
+    live = adapter.fetch_contact("a")
+    assert live["IOTA"] == "NA-001" and live["APP_WRL_DXCC"] == 291
+    park = {"type": "POTA", "ref": "US-0662", "isPrimary": True}
+    adapter.update_qso("a", {"IOTA": "NA-067"}, record=live)
+    assert sent[-1] == {"theirActivities": [park, {"type": "IOTA", "ref": "NA-067"}]}
+    adapter.update_qso("a", {"IOTA": ""}, record=live)
+    assert sent[-1] == {"theirActivities": [park]}
+    with pytest.raises(CloudProviderError):
+        adapter.update_qso("a", {"IOTA": "NA-067"})

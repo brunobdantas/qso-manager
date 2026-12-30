@@ -131,7 +131,7 @@ def undo_kept_issues(batch: str):
 
 class AlignRequest(BaseModel):
     confirm: bool = False
-    item_ids: List[str] = Field(min_length=1, max_length=2000)
+    item_ids: List[str] = Field(min_length=1, max_length=40000)
 
 
 @router.get("/align/plan")
