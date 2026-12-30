@@ -5,9 +5,15 @@
 [![Integrations](https://github.com/brunobdantas/qso-manager/actions/workflows/release3-integrations.yml/badge.svg)](https://github.com/brunobdantas/qso-manager/actions/workflows/release3-integrations.yml)
 [![Windows](https://github.com/brunobdantas/qso-manager/actions/workflows/release4-windows-installer.yml/badge.svg)](https://github.com/brunobdantas/qso-manager/actions/workflows/release4-windows-installer.yml)
 
-**PU2BRU QSO Manager v2.4.1** é um gerenciador local-first para radioamadorismo que consolida, compara e reconcilia QSOs entre múltiplos logbooks, com foco em integridade de dados e escritas remotas auditáveis.
+**PU2BRU QSO Manager v2.5.0** é um gerenciador local-first para radioamadorismo que consolida, compara e reconcilia QSOs entre múltiplos logbooks, com foco em integridade de dados e escritas remotas auditáveis.
 
-> **Status:** Windows 11 é o alvo de produção da v2.4.1. O aplicativo Android é um companion em preview e não executa as rotinas remotas de CRUD.
+> **Status:** Windows 11 é o alvo de produção da v2.5.0. O aplicativo Android é um companion em preview e não executa as rotinas remotas de CRUD.
+
+## Melhorias v2.5.0 — WRL completo
+
+- estado, IOTA e grid de 6 letras do QRZ preenchem o que falta no WRL, sem trocar nenhum valor;
+- três gravações em paralelo, dentro do limite de 60 por minuto do WRL;
+- ao chegar no limite do dia, para e deixa o resto na lista.
 
 ## Melhorias v2.4.0 — WRL alinhado com o QRZ
 

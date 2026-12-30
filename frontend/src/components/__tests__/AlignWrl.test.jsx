@@ -24,6 +24,7 @@ const plan = {
   seconds_per_qso: 1.1,
   groups: {
     confirmed: [item('K1OK', 'confirmed'), item('K2OK', 'confirmed')],
+    fill: Array.from({ length: 301 }, (_, i) => item('F' + i, 'fill')),
     unproven: [item('K3OPEN', 'unproven')],
     review: [item('K4BAD', 'review', 'lotw_disagrees')],
   },
@@ -110,6 +111,17 @@ describe('AlignWrl', () => {
     expect(screen.getByText('K4BAD')).toBeInTheDocument()
     expect(screen.getByText(/o LoTW discorda do QRZ/)).toBeInTheDocument()
     expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+
+  it('marks the whole group, also the rows that are not drawn', async () => {
+    show()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Falta no WRL (301)' }),
+    )
+    expect(screen.queryByText('F300')).toBeNull()
+    fireEvent.click(screen.getByText('Marcar todos'))
+    fireEvent.click(screen.getByRole('button', { name: /Gravar 301 no WRL/ }))
+    await waitFor(() => expect(sent[0]?.[1].item_ids).toHaveLength(301))
   })
 
   it('undoes an earlier batch', async () => {

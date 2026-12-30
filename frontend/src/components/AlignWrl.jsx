@@ -17,6 +17,11 @@ const TABS = [
     'O LoTW confirma o valor do QRZ, ou é o RST do seu log. São os mais seguros.',
   ],
   [
+    'fill',
+    'Falta no WRL',
+    'O QRZ tem e o WRL não: estado, IOTA ou as letras finais do grid. Nenhum valor é trocado.',
+  ],
+  [
     'unproven',
     'Sem prova no LoTW',
     'O LoTW não tem o valor destes QSOs. Confira e marque só os que quiser gravar.',
@@ -32,6 +37,8 @@ const REASONS = {
   default_grid: 'grid padrão que o QRZ preenche sozinho',
   invalid: 'valor inválido no QRZ',
 }
+// A row costs time to draw; the choice still covers the whole group.
+const MAX_ROWS = 300
 const running = (job) => ['queued', 'running'].includes(job?.status)
 const minutes = (count, seconds) => {
   const total = Math.ceil((count * seconds) / 60)
@@ -60,7 +67,7 @@ function Items({ items, group, chosen, onToggle }) {
           </tr>
         </thead>
         <tbody>
-          {items.map((item) => (
+          {items.slice(0, MAX_ROWS).map((item) => (
             <tr key={item.item_id}>
               {group !== 'review' && (
                 <td>
@@ -92,6 +99,12 @@ function Items({ items, group, chosen, onToggle }) {
           ))}
         </tbody>
       </table>
+      {items.length > MAX_ROWS && (
+        <p className="u-muted">
+          Aparecem os {fmt(MAX_ROWS)} mais recentes de {fmt(items.length)}.
+          “Marcar todos” vale para todos.
+        </p>
+      )}
     </div>
   )
 }

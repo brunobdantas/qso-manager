@@ -48,6 +48,18 @@
 
 # Changelog
 
+## [2.5.0] - 2026-12-30
+
+### Preencher no WRL o que falta
+
+- Novo grupo "Falta no WRL" em "Alinhar o WRL com o QRZ…": estado e IOTA vazios no WRL, e grid de 4 letras que o QRZ tem com 6.
+- Nada é trocado nesse grupo. Grid padrão, IOTA de outro país, estado inválido ou que o LoTW contradiz ficam de fora.
+- O download do WRL passa a ler a IOTA. Parques e cumes já gravados no contato são mantidos.
+- Três gravações em paralelo, dentro do limite do WRL. No limite do dia, a gravação para e o resto continua na lista.
+- Estado e IOTA são gravados antes dos grids mais longos.
+- O grupo IOTA EU-155 passa a valer só para a Itália, também no Master.
+- Mais 15 grids padrão reconhecidos como suspeitos.
+
 ## [2.4.1] - 2026-12-29
 
 - **IOTA de outro país fora do Master.** Um grupo IOTA que não existe no país do QSO é omitido, mesmo confirmado no LoTW. Se a outra fonte traz um grupo válido, ele é usado.
