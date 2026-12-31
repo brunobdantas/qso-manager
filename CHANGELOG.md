@@ -48,6 +48,13 @@
 
 # Changelog
 
+## [Não publicado]
+
+### "Corrigir no WRL" sem baixar o log inteiro de novo
+
+- Depois de gravar no WRL (corrigir, incluir ou apagar QSOs, um ou em lote), o app atualiza só os QSOs gravados com o que o próprio WRL devolve, em vez de baixar o log inteiro (cerca de 2 minutos para 28 mil QSOs). Se o WRL não devolver o QSO, o app o lê uma vez; se nem isso der, baixa o log inteiro como antes.
+- O botão Atualizar continua baixando o log inteiro do WRL: cerca de 2 minutos é o piso da API (100 QSOs por página, 120 leituras por minuto).
+
 ## [2.5.0] - 2026-12-30
 
 ### Preencher no WRL o que falta
