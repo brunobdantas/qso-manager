@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from ..adapters.cloud_logs import CloudProviderError, records_to_adif
+from ..adapters.cloud_logs import CloudProviderError, WRLCloudAdapter, records_to_adif
 from ..adapters.providers import PROVIDERS, adapter_for
 from ..adif.parser import ADIFParser
 from .adif_comparison_service import ADIFComparisonService
@@ -280,13 +280,18 @@ class CloudHubService:
                 verification = adapter.fetch_logids([str(result["external_id"])])
                 if not verification.get("verified"):
                     raise CloudProviderError("QRZ insert returned success but exact re-FETCH verification failed")
-        patch = {"op": "append", "record": dict(row)} if target == "HRDLOG" else None
+        if target == "HRDLOG":
+            patch = {"op": "append", "record": dict(row)}
+        elif target == "WRL":
+            patch = self._wrl_upsert_patch(result.get("data"))
+        else:
+            patch = None
         if patch and not defer_snapshot:
             self.apply_snapshot_patches(target, [patch])
         return {
             "ok": True, "source": source, "target": target,
             "backup": str(backup) if backup else None, "result": result,
-            "verification": verification, "needs_resync": target != "HRDLOG",
+            "verification": verification, "needs_resync": patch is None,
             "snapshot_patch": patch,
         }
 
@@ -309,14 +314,23 @@ class CloudHubService:
         if capabilities.get("requires_external_id") and not external_id:
             raise CloudProviderError(f"{provider} record has no stable external id")
         backup = self._backup(provider, defer_snapshot)
+        patch = None
         with adapter_for(provider, self._credentials(provider)) as adapter:
             result = adapter.update_qso(external_id or "", changes, record=item["record"])
-        patch = {"op": "update", "index": index, "changes": dict(changes)} if provider == "HRDLOG" else None
+            if provider == "WRL":
+                patch = self._wrl_upsert_patch(result.get("data"))
+                if patch is None:
+                    try:
+                        patch = self._wrl_upsert_patch(adapter.get_contact(external_id or ""))
+                    except CloudProviderError:
+                        patch = None  # Fall back to a full download.
+        if provider == "HRDLOG":
+            patch = {"op": "update", "index": index, "changes": dict(changes)}
         if patch and not defer_snapshot:
             self.apply_snapshot_patches(provider, [patch])
         return {
             "ok": True, "backup": str(backup) if backup else None, "result": result,
-            "needs_resync": provider != "HRDLOG", "snapshot_patch": patch,
+            "needs_resync": patch is None, "snapshot_patch": patch,
         }
 
     def delete_remote(
@@ -335,17 +349,65 @@ class CloudHubService:
         backup = self._backup(provider, defer_snapshot)
         with adapter_for(provider, self._credentials(provider)) as adapter:
             result = adapter.delete_qso(item.get("external_id") or "", record=item["record"])
-        patch = {"op": "delete", "index": index} if provider == "HRDLOG" else None
+        if provider == "HRDLOG":
+            patch = {"op": "delete", "index": index}
+        elif provider == "WRL" and item.get("external_id"):
+            patch = {"op": "remove", "id": str(item["external_id"])}
+        else:
+            patch = None
         if patch and not defer_snapshot:
             self.apply_snapshot_patches(provider, [patch])
         return {
             "ok": True, "backup": str(backup) if backup else None, "result": result,
-            "needs_resync": provider != "HRDLOG", "snapshot_patch": patch,
+            "needs_resync": patch is None, "snapshot_patch": patch,
         }
+
+    @staticmethod
+    def _wrl_upsert_patch(contact: Any) -> Optional[Dict[str, Any]]:
+        """The contact WRL returned after a write, in the same shape a download gives.
+
+        WRL answers POST and PATCH with the whole stored contact, so the local
+        snapshot can take it as is instead of downloading the whole log again
+        (about two minutes for 28 thousand QSOs at 120 reads a minute).
+        """
+        if not isinstance(contact, dict) or not contact.get("id") or not contact.get("timestamp"):
+            return None
+        return {"op": "upsert", "record": WRLCloudAdapter._to_record(contact)}
+
+    def _apply_wrl_patches(self, patches: List[Dict[str, Any]]) -> Dict[str, Any]:
+        payload = self.snapshots.load("WRL")
+        records = list(payload.get("records") or [])
+        removed = {str(p.get("id")) for p in patches if p.get("op") == "remove" and p.get("id")}
+        upserts: Dict[str, Dict[str, Any]] = {}
+        for patch in patches:
+            record = dict(patch.get("record") or {})
+            if patch.get("op") == "upsert" and record.get("APP_WRL_ID"):
+                upserts[str(record["APP_WRL_ID"])] = record
+                removed.discard(str(record["APP_WRL_ID"]))
+        kept: List[Dict[str, Any]] = []
+        for record in records:
+            wrl_id = str(record.get("APP_WRL_ID") or "")
+            if wrl_id in removed:
+                continue
+            if wrl_id in upserts:
+                record = upserts.pop(wrl_id)
+            kept.append(record)
+        kept.extend(upserts.values())
+        kept.sort(key=lambda r: (str(r.get("QSO_DATE") or ""), str(r.get("TIME_ON") or "")), reverse=True)
+        metadata = {
+            **dict(payload.get("metadata") or {}),
+            "last_managed_writes": len(patches),
+        }
+        summary = self.snapshots.save("WRL", kept, metadata)
+        from .qso_manager_workspace import QSOManagerWorkspace
+        QSOManagerWorkspace.invalidate_cache()
+        return {"ok": True, **summary}
 
     def apply_snapshot_patches(self, provider: str, patches: List[Dict[str, Any]]) -> Dict[str, Any]:
         """Apply confirmed write-only-provider changes atomically to its snapshot."""
         provider = self._provider(provider)
+        if provider == "WRL":
+            return self._apply_wrl_patches(patches)
         if provider != "HRDLOG":
             raise CloudProviderError("Managed snapshot patches are currently supported only for HRDLog")
         payload = self.snapshots.load(provider)
