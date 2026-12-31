@@ -801,6 +801,15 @@ class WRLCloudAdapter(CloudLogAdapter):
         result = self._request("PATCH", f"/v1/contacts/{external_id}", json=payload)
         return {"ok": True, "data": result.get("data")}
 
+    def get_contact(self, external_id: str) -> Dict[str, Any]:
+        """Read one contact back (one read from the 120/min budget)."""
+        if not external_id:
+            raise CloudProviderError("WRL contact id is required")
+        data = self._request("GET", f"/v1/contacts/{external_id}").get("data")
+        if not isinstance(data, dict) or not data.get("id"):
+            raise CloudProviderError("WRL did not return the contact")
+        return data
+
     def delete_qso(self, external_id: str, record: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         if not external_id:
             raise CloudProviderError("WRL contact id is required for delete")
