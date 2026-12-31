@@ -393,6 +393,22 @@
         "title": "BulkRequest",
         "type": "object"
       },
+      "CheckAcceptRequest": {
+        "properties": {
+          "logical_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Logical Ids",
+            "type": "array"
+          }
+        },
+        "required": ["logical_ids"],
+        "title": "CheckAcceptRequest",
+        "type": "object"
+      },
       "ConfirmRequest": {
         "properties": {
           "confirm": {
@@ -4251,6 +4267,124 @@
           }
         },
         "summary": "Bootstrap",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/checks": {
+      "get": {
+        "description": "New QSOs whose place does not fit the callsign. Reads local snapshots only.",
+        "operationId": "checks_api_product_checks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 90,
+              "minimum": 0,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Checks",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/checks/accept": {
+      "post": {
+        "description": "Local decision: no logbook is changed.",
+        "operationId": "accept_checks_api_product_checks_accept_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckAcceptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept Checks",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/checks/accepted/{batch}/undo": {
+      "post": {
+        "operationId": "undo_accepted_checks_api_product_checks_accepted__batch__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch",
+            "required": true,
+            "schema": {
+              "title": "Batch",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo Accepted Checks",
         "tags": ["product"]
       }
     },

@@ -149,9 +149,12 @@ export default function App900() {
   }
   async function refreshIssues() {
     try {
-      const issues = await api('/api/product/issues?limit=50')
+      const [issues, checks] = await Promise.all([
+        api('/api/product/issues?limit=50'),
+        api('/api/product/checks'),
+      ])
       queryClient.invalidateQueries({ queryKey: ['issues'] })
-      setBoot((v) => ({ ...v, issues }))
+      setBoot((v) => ({ ...v, issues, checks }))
     } catch (e) {
       setMessage('Erro: ' + e.message)
     }
@@ -313,6 +316,7 @@ export default function App900() {
               <ReconcilePage
                 tab={page === 'integrity' ? 'integrity' : 'queue'}
                 issues={boot.issues}
+                checks={boot.checks}
                 onRefresh={refreshIssues}
                 navigate={nav}
               />

@@ -179,6 +179,29 @@ export function fixesOf(review, capabilities) {
   )
 }
 
+function Checks({ items }) {
+  return (
+    <section>
+      <h3>Conferência com o indicativo</h3>
+      <ul className="u-master-adjust">
+        {items.map((f) => (
+          <li key={f.field}>
+            <b>
+              {fieldLabel(f.field)}: {f.value || 'vazio'}
+              {f.suggestion && ` → ${f.suggestion}`}
+            </b>
+            <small>
+              {f.reason}
+              {f.field === 'COUNTRY' && ' O país se corrige no site do QRZ.'}
+              {f.accepted && ' Você já marcou como certo.'}
+            </small>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 export function QsoDrawer({ logicalId, onClose, onPrev, onNext, onChanged }) {
   const client = useQueryClient()
   const [edit, setEdit] = useState(null)
@@ -197,7 +220,7 @@ export function QsoDrawer({ logicalId, onClose, onPrev, onNext, onChanged }) {
   const fixes = fixesOf(review, options.data?.capability_matrix)
 
   function changed() {
-    for (const key of ['qso', 'issues', 'kept', 'log'])
+    for (const key of ['qso', 'issues', 'kept', 'log', 'checks'])
       client.invalidateQueries({ queryKey: [key] })
     onChanged?.()
   }
@@ -309,6 +332,7 @@ export function QsoDrawer({ logicalId, onClose, onPrev, onNext, onChanged }) {
                   )}
                 </section>
               )}
+              {data.checks?.length > 0 && <Checks items={data.checks} />}
               <section>
                 <h3>Confirmações no QRZ</h3>
                 <Confirmations items={data.confirmations} />

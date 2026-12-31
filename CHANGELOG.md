@@ -1,3 +1,12 @@
+## [Não publicado]
+
+### Conferência dos QSOs novos
+
+- Avisa quando país, estado, grid, zonas CQ/ITU ou IOTA de um QSO não combinam com o indicativo, com a sugestão e o motivo. Fica no Painel, na aba "QSOs novos" da Conciliação e no detalhe do QSO.
+- Indicativos como W1AW/9WI são lidos como Estados Unidos (WI), e não como Malásia. A tabela de prefixos é a do AD1C, de 24/12/2026.
+- O que o LoTW confirma não gera aviso. "Está certo" vale para a estação e pode ser desfeito.
+- A conferência só lê as cópias locais: nenhum logbook é alterado.
+
 ## [1.1.1] - 2026-11-09
 
 ### Correção de falso QSO ausente no Club Log
