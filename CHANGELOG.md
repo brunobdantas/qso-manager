@@ -55,6 +55,13 @@
 - Depois de gravar no WRL (corrigir, incluir ou apagar QSOs, um ou em lote), o app atualiza só os QSOs gravados com o que o próprio WRL devolve, em vez de baixar o log inteiro (cerca de 2 minutos para 28 mil QSOs). Se o WRL não devolver o QSO, o app o lê uma vez; se nem isso der, baixa o log inteiro como antes.
 - O botão Atualizar continua baixando o log inteiro do WRL: cerca de 2 minutos é o piso da API (100 QSOs por página, 120 leituras por minuto).
 
+### Corrigir um QSO em todos os logbooks
+
+- Botão "Corrigir" no detalhe do QSO: grid, estado, condado, IOTA, zonas, nome, QTH, RST e comentário. Antes de gravar, a prévia mostra o que muda em cada logbook e por que algum não muda.
+- Quando a gravação pela API do QRZ pode apagar a estrela ou a marca S, 2 ou R, o QRZ vem desmarcado e com aviso. Com outro QSO da mesma estação a menos de 30 minutos, na mesma banda, a gravação no QRZ fica bloqueada.
+- Cada gravação é conferida no próprio logbook (o HRDLog não permite) e pode ser desfeita: na própria tela, no QSO ou em Conciliação. Desfazer não traz de volta uma estrela perdida.
+- "Corrigir no WRL…" usa essa prévia. Adicionar e excluir ficam em "Adicionar ou excluir".
+
 ## [2.5.0] - 2026-12-30
 
 ### Preencher no WRL o que falta
