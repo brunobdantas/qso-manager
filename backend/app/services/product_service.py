@@ -17,6 +17,7 @@ from ..core.version import __version__
 from .eqsl_qrz_sync_service import EqslQrzSyncService
 from .award_master_session import AwardMasterSession
 from .bootstrap_cache_service import BootstrapCache
+from .qso_check_service import QsoCheckService
 from .qso_manager_activity import QSOManagerActivityStore
 from .qso_manager_workspace import QSOManagerWorkspace
 from .source_scope_store import SourceScopeStore
@@ -228,6 +229,13 @@ class ProductService(OnlineService):
             "master": AwardMasterSession(self.snapshots).state(),
         }
 
+    def _checks(self) -> QsoCheckService:
+        return QsoCheckService(self._workspace())
+
+    def qso_detail(self, logical_id: str) -> Dict[str, Any]:
+        detail = super().qso_detail(logical_id)
+        return {**detail, "checks": self._checks().for_row(self._workspace()._raw(logical_id))}
+
     def eqsl_qrz_ignore(self, pair_ids: List[str], ignored: bool = True) -> Dict[str, Any]:
         result = self._eqsl_qrz_service().set_ignored(pair_ids, ignored)
         ProductService._routine_eqsl_cache = None
@@ -295,6 +303,7 @@ class ProductService(OnlineService):
                     issues = self.issues(limit=50)
                     cached["issues"] = issues
                     cached["dashboard"]["issues"] = {**issues, "items": issues["items"][:20]}
+                    cached["checks"] = self._checks().summary()
                     cache.save({**cached, "decisions_revision": current}, cache.signature())
                 return {"version": self.VERSION, "status": status, **cached}
 
@@ -323,6 +332,7 @@ class ProductService(OnlineService):
                 "workspace": workspace,
                 "qsl": qsl,
                 "issues": issues,
+                "checks": self._checks().summary(),
             }
             cache.save({**payload, "decisions_revision": decisions_revision}, signature)
             logging.getLogger(__name__).info(

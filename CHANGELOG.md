@@ -48,12 +48,26 @@
 
 # Changelog
 
-## [Não publicado]
+## [2.6.0] - 2026-12-31
+
+### Conferência dos QSOs novos
+
+- Avisa quando país, estado, grid, zonas CQ/ITU ou IOTA de um QSO não combinam com o indicativo, com a sugestão e o motivo. Fica no Painel, na aba "QSOs novos" da Conciliação e no detalhe do QSO.
+- Indicativos como W1AW/9WI são lidos como Estados Unidos (WI), e não como Malásia. A tabela de prefixos é a do AD1C, de 24/12/2026.
+- O que o LoTW confirma não gera aviso. "Está certo" vale para a estação e pode ser desfeito.
+- A conferência só lê as cópias locais. O botão "Corrigir…" leva a sugestão para a tela de correção, que mostra a prévia antes de gravar. O país continua sendo corrigido no site do QRZ.
 
 ### "Corrigir no WRL" sem baixar o log inteiro de novo
 
 - Depois de gravar no WRL (corrigir, incluir ou apagar QSOs, um ou em lote), o app atualiza só os QSOs gravados com o que o próprio WRL devolve, em vez de baixar o log inteiro (cerca de 2 minutos para 28 mil QSOs). Se o WRL não devolver o QSO, o app o lê uma vez; se nem isso der, baixa o log inteiro como antes.
 - O botão Atualizar continua baixando o log inteiro do WRL: cerca de 2 minutos é o piso da API (100 QSOs por página, 120 leituras por minuto).
+
+### Corrigir um QSO em todos os logbooks
+
+- Botão "Corrigir" no detalhe do QSO: grid, estado, condado, IOTA, zonas, nome, QTH, RST e comentário. Antes de gravar, a prévia mostra o que muda em cada logbook e por que algum não muda.
+- Quando a gravação pela API do QRZ pode apagar a estrela ou a marca S, 2 ou R, o QRZ vem desmarcado e com aviso. Com outro QSO da mesma estação a menos de 30 minutos, na mesma banda, a gravação no QRZ fica bloqueada.
+- Cada gravação é conferida no próprio logbook (o HRDLog não permite) e pode ser desfeita: na própria tela, no QSO ou em Conciliação. Desfazer não traz de volta uma estrela perdida.
+- "Corrigir no WRL…" usa essa prévia. Adicionar e excluir ficam em "Adicionar ou excluir".
 
 ## [2.5.0] - 2026-12-30
 

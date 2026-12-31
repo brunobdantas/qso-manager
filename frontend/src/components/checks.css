@@ -1,0 +1,51 @@
+.u-checks td,
+.u-master-table.u-checks td:first-child {
+  font-family: inherit;
+  font-weight: 400;
+  vertical-align: top;
+}
+.u-master-table.u-checks td.u-mono {
+  font-family: var(--font-mono);
+}
+.u-master-table.u-checks td:first-child small {
+  display: block;
+  color: var(--muted);
+}
+.u-master-table.u-checks td:nth-child(5) {
+  min-width: 260px;
+  max-width: none;
+}
+.u-master-table.u-checks td:last-child {
+  min-width: 0;
+  text-align: right;
+}
+.u-master-table.u-checks .u-btn {
+  white-space: nowrap;
+}
+.u-checks-banner {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 14px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.u-checks-banner > div {
+  flex: 1;
+  min-width: 0;
+}
+.u-checks-banner h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.u-checks-banner p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.u-checks-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

@@ -8,6 +8,7 @@ import { comparisonRows, displayValue } from '../lib/compare.js'
 import { routeParams } from '../lib/route.ts'
 import { QsoDrawer } from '../components/QsoDrawer.jsx'
 import { ReviewGroups, useKeepIssues } from '../components/ReviewGroups.jsx'
+import { NewQsoChecks } from '../components/NewQsoChecks.jsx'
 import { IntegrityPage } from './IntegrityPage.jsx'
 import { SkeletonRows } from '../components/Skeleton.tsx'
 
@@ -331,10 +332,12 @@ function Queue({ issues, cause, onClearCause, onRefresh, onOpenIntegrity }) {
   )
 }
 
-export function ReconcilePage({ tab, issues, onRefresh, navigate }) {
-  // #/inbox/qsos opens the list; #/inbox/<cause> opens that group.
+export function ReconcilePage({ tab, issues, checks, onRefresh, navigate }) {
+  // #/inbox/qsos opens the list; #/inbox/novos the check of new QSOs; #/inbox/<cause> opens that group.
   const [param] = useState(() => decodeURIComponent(routeParams()[0] || ''))
-  const [mode, setMode] = useState(param === 'qsos' ? 'qsos' : 'groups')
+  const [mode, setMode] = useState(
+    { qsos: 'qsos', novos: 'new' }[param] || 'groups',
+  )
   const [cause, setCause] = useState('')
   function show(next, only = '') {
     setMode(next)
@@ -352,6 +355,7 @@ export function ReconcilePage({ tab, issues, onRefresh, navigate }) {
         {[
           ['groups', 'Por motivo', issues?.groups?.length],
           ['qsos', 'QSO por QSO', issues?.total],
+          ['new', 'QSOs novos', checks?.wrong],
         ].map(([id, label, n]) => (
           <button
             key={id}
@@ -374,6 +378,8 @@ export function ReconcilePage({ tab, issues, onRefresh, navigate }) {
       </div>
       {tab === 'integrity' ? (
         <IntegrityPage embedded reviewQsos={issues?.total} />
+      ) : mode === 'new' ? (
+        <NewQsoChecks onRefresh={onRefresh} />
       ) : mode === 'groups' ? (
         <ReviewGroups
           issues={issues}

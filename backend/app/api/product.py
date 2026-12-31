@@ -129,6 +129,27 @@ def undo_kept_issues(batch: str):
     return _run(lambda: ProductService().undo_kept_issues(batch))
 
 
+class CheckAcceptRequest(BaseModel):
+    logical_ids: List[str] = Field(min_length=1, max_length=5000)
+
+
+@router.get("/checks")
+def checks(days: int = Query(default=30, ge=0, le=90)):
+    """New QSOs whose place does not fit the callsign. Reads local snapshots only."""
+    return _run(lambda: ProductService()._checks().report(days))
+
+
+@router.post("/checks/accept")
+def accept_checks(request: CheckAcceptRequest):
+    """Local decision: no logbook is changed."""
+    return _run(lambda: ProductService()._checks().accept(request.logical_ids))
+
+
+@router.post("/checks/accepted/{batch}/undo")
+def undo_accepted_checks(batch: str):
+    return _run(lambda: ProductService()._checks().undo(batch))
+
+
 class AlignRequest(BaseModel):
     confirm: bool = False
     item_ids: List[str] = Field(min_length=1, max_length=40000)

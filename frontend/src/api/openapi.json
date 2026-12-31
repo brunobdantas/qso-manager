@@ -393,6 +393,22 @@
         "title": "BulkRequest",
         "type": "object"
       },
+      "CheckAcceptRequest": {
+        "properties": {
+          "logical_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Logical Ids",
+            "type": "array"
+          }
+        },
+        "required": ["logical_ids"],
+        "title": "CheckAcceptRequest",
+        "type": "object"
+      },
       "ConfirmRequest": {
         "properties": {
           "confirm": {
@@ -567,6 +583,64 @@
           "created_at"
         ],
         "title": "DivergenceResponse",
+        "type": "object"
+      },
+      "EditApplyRequest": {
+        "properties": {
+          "changes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 20,
+            "minProperties": 1,
+            "title": "Changes",
+            "type": "object"
+          },
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "logical_id": {
+            "title": "Logical Id",
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Targets",
+            "type": "array"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": ["logical_id", "changes", "targets", "token"],
+        "title": "EditApplyRequest",
+        "type": "object"
+      },
+      "EditPreviewRequest": {
+        "properties": {
+          "changes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 20,
+            "minProperties": 1,
+            "title": "Changes",
+            "type": "object"
+          },
+          "logical_id": {
+            "title": "Logical Id",
+            "type": "string"
+          }
+        },
+        "required": ["logical_id", "changes"],
+        "title": "EditPreviewRequest",
         "type": "object"
       },
       "EqslAutoRequest": {
@@ -2123,7 +2197,7 @@
   "info": {
     "description": "Local-first QSO management, ADIF reconciliation, QSL evidence and audited logbook synchronization",
     "title": "PU2BRU QSO Manager API",
-    "version": "2.5.0"
+    "version": "2.6.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -4254,6 +4328,124 @@
         "tags": ["product"]
       }
     },
+    "/api/product/checks": {
+      "get": {
+        "description": "New QSOs whose place does not fit the callsign. Reads local snapshots only.",
+        "operationId": "checks_api_product_checks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 90,
+              "minimum": 0,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Checks",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/checks/accept": {
+      "post": {
+        "description": "Local decision: no logbook is changed.",
+        "operationId": "accept_checks_api_product_checks_accept_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckAcceptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept Checks",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/checks/accepted/{batch}/undo": {
+      "post": {
+        "operationId": "undo_accepted_checks_api_product_checks_accepted__batch__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch",
+            "required": true,
+            "schema": {
+              "title": "Batch",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo Accepted Checks",
+        "tags": ["product"]
+      }
+    },
     "/api/product/connections/{provider}": {
       "delete": {
         "operationId": "disconnect_api_product_connections__provider__delete",
@@ -4407,6 +4599,201 @@
           }
         },
         "summary": "Diagnostics",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/edit/apply": {
+      "post": {
+        "operationId": "edit_apply_api_product_edit_apply_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditApplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Apply",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/edit/form/{logical_id}": {
+      "get": {
+        "operationId": "edit_form_api_product_edit_form__logical_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "logical_id",
+            "required": true,
+            "schema": {
+              "title": "Logical Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Form",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/edit/history": {
+      "get": {
+        "operationId": "edit_history_api_product_edit_history_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Edit History",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/edit/history/{batch}/undo": {
+      "post": {
+        "operationId": "edit_undo_api_product_edit_history__batch__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch",
+            "required": true,
+            "schema": {
+              "title": "Batch",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Undo",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/edit/job": {
+      "get": {
+        "operationId": "edit_job_api_product_edit_job_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Edit Job",
+        "tags": ["product"]
+      }
+    },
+    "/api/product/edit/preview": {
+      "post": {
+        "description": "What would change in each logbook. Reads local snapshots only.",
+        "operationId": "edit_preview_api_product_edit_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Preview",
         "tags": ["product"]
       }
     },

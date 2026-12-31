@@ -64,6 +64,36 @@ const CAPS = {
   EQSL: { update: false, update_fields: [] },
 }
 
+const FORM = {
+  ...ITEMS[0],
+  fields: [
+    {
+      field: 'STATE',
+      value: 'WI',
+      values: { QRZ: 'WI', WRL: 'CT' },
+      lotw: 'WI',
+      differs: true,
+    },
+  ],
+}
+const PLAN = {
+  changes: { STATE: 'WI' },
+  notes: [],
+  token: 't',
+  targets: [
+    {
+      provider: 'WRL',
+      status: 'ready',
+      reason: '',
+      changes: [{ field: 'STATE', from: 'CT', to: 'WI' }],
+      left_out: [],
+      risk: null,
+      warnings: [],
+      selected: true,
+    },
+  ],
+}
+
 let batches
 beforeEach(() => {
   batches = []
@@ -74,6 +104,10 @@ beforeEach(() => {
     if (path.endsWith('/undo')) return { restored: 1284 }
     if (path.startsWith('/api/product/issues?'))
       return { items: ITEMS, offset: 0, filtered_total: 2 }
+    if (path === '/api/product/edit/history') return { batches: [] }
+    if (path === '/api/product/edit/job') return { job: null }
+    if (path.startsWith('/api/product/edit/form/')) return FORM
+    if (path === '/api/product/edit/preview') return PLAN
     if (path.startsWith('/api/product/log/')) return qso(path.split('/').at(-1))
     if (path === '/api/qso-manager/options')
       return { capability_matrix: CAPS, write_targets: ['WRL'] }
@@ -172,17 +206,29 @@ describe('QsoDrawer', () => {
         name: 'Corrigir no WRL: Estado WI…',
       }),
     )
-    const dialog = screen.getByRole('dialog', { name: 'Gerenciar QSOs' })
-    expect(within(dialog).getByDisplayValue('WI')).toBeVisible()
-    expect(within(dialog).getByDisplayValue('STATE')).toBeVisible()
-    expect(within(dialog).getByDisplayValue('Editar registros')).toBeVisible()
-    expect(api.mock.calls.some(([p]) => p.includes('/bulk/'))).toBe(false)
+    const dialog = screen.getByRole('dialog', { name: 'Corrigir o QSO' })
+    expect(
+      await within(dialog).findByRole('checkbox', { name: 'Gravar no WRL' }),
+    ).toBeChecked()
+    expect(sent('/api/product/edit/preview')).toEqual([
+      { logical_id: 'a', changes: { STATE: 'WI' } },
+    ])
+    expect(sent('/api/product/edit/apply')).toEqual([])
     // Esc closes only the dialog on top.
     await userEvent.keyboard('{Escape}')
-    expect(screen.queryByRole('dialog', { name: 'Gerenciar QSOs' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Corrigir o QSO' })).toBeNull()
     expect(onClose).not.toHaveBeenCalled()
     await userEvent.keyboard('{Escape}')
     expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('still opens the add and delete actions', async () => {
+    wrap(<QsoDrawer logicalId="a" onClose={vi.fn()} />)
+    await screen.findByText('eQSL: ainda não')
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Adicionar ou excluir' }),
+    )
+    expect(screen.getByRole('dialog', { name: 'Gerenciar QSOs' })).toBeVisible()
   })
 
   it('offers a fix only where the logbook accepts it', () => {

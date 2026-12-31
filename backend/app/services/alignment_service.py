@@ -80,16 +80,23 @@ class LotwReferee:
             if when and _text(record.get("QSL_RCVD")).upper() == "Y":
                 self.by_call[_text(record.get("CALL")).upper()].append((when, record))
 
-    def value(self, row: Dict[str, Any], field: str) -> str:
-        """The value LoTW confirms for this QSO, or for every other QSO of the call."""
-        found = self.by_call.get(_text(row.get("call")).upper()) or []
+    def of_qso(self, row: Dict[str, Any], field: str) -> str:
+        """The value LoTW confirms for this very QSO."""
         when = _stamp({"QSO_DATE": row.get("date"), "TIME_ON": row.get("time")})
         band = _text(row.get("band")).upper()
-        for stamp, record in found:
+        for stamp, record in self.by_call.get(_text(row.get("call")).upper()) or []:
             if when and abs((stamp - when).total_seconds()) <= 600 and _text(record.get("BAND")).upper() == band:
                 value = _text(record.get(field)).upper()
                 if value:
                     return value
+        return ""
+
+    def value(self, row: Dict[str, Any], field: str) -> str:
+        """The value LoTW confirms for this QSO, or for every other QSO of the call."""
+        exact = self.of_qso(row, field)
+        if exact:
+            return exact
+        found = self.by_call.get(_text(row.get("call")).upper()) or []
         # A portable call or an expedition moves: only the plain call may be generalised.
         if "/" in _text(row.get("call")):
             return ""

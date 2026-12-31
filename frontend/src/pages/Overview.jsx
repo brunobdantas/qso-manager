@@ -7,6 +7,7 @@ import { Button, Empty } from '../components/ui.jsx'
 import { causeTitle } from '../lib/causes.ts'
 import { openRoute } from '../lib/route.ts'
 import { dt, fmt, sourceCountLabel } from '../lib/format.ts'
+import '../components/checks.css'
 
 export function headline(total, checking) {
   if (checking) return 'Conferindo o seu log…'
@@ -24,6 +25,23 @@ export function issueBreakdown(counts = {}) {
     .filter(([n]) => n > 0)
     .map(([n, one, many]) => `${fmt(n)} ${n === 1 ? one : many}`)
   return parts.join(' · ')
+}
+
+export function checksText({ wrong = 0, empty = 0, days = 30 } = {}) {
+  const parts = []
+  if (wrong)
+    parts.push(
+      wrong === 1
+        ? '1 QSO tem país, estado, grid, zona ou IOTA que não combina com o indicativo.'
+        : `${fmt(wrong)} QSOs têm país, estado, grid, zona ou IOTA que não combinam com o indicativo.`,
+    )
+  if (empty)
+    parts.push(
+      empty === 1
+        ? '1 está sem o estado.'
+        : `${fmt(empty)} estão sem o estado.`,
+    )
+  return parts.length ? `Últimos ${days} dias: ${parts.join(' ')}` : ''
 }
 
 export function sourceState(p) {
@@ -53,6 +71,7 @@ export function Overview({ boot, navigate, syncAll, busy, syncJob, indexing }) {
   const count = (value) => (indexing ? '…' : fmt(value))
   const breakdown = issueBreakdown(counts)
   const groups = issues.groups || []
+  const checks = checksText(boot?.checks)
 
   return (
     <div className="u-dash">
@@ -88,6 +107,18 @@ export function Overview({ boot, navigate, syncAll, busy, syncJob, indexing }) {
       )}
 
       {syncJob && <SyncProgress job={syncJob} />}
+
+      {checks && (
+        <section className="u-checks-banner" aria-label="QSOs novos">
+          <div>
+            <h2>Confira os QSOs novos</h2>
+            <p>{checks}</p>
+          </div>
+          <Button kind="secondary" onClick={() => openRoute('inbox/novos')}>
+            Conferir
+          </Button>
+        </section>
+      )}
 
       <section className="u-dash-kpis" aria-label="Resumo">
         <button onClick={() => navigate('log')}>
