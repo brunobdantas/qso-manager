@@ -25,6 +25,7 @@ from .api import (
     advanced,
     online,
     product,
+    qso_edit,
     integrity,
 )
 
@@ -74,6 +75,7 @@ app.include_router(qso_manager.router)
 app.include_router(advanced.router)
 app.include_router(online.router)
 app.include_router(product.router)
+app.include_router(qso_edit.router)
 app.include_router(integrity.router)
 
 

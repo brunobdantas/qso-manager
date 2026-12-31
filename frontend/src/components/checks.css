@@ -44,3 +44,8 @@
   font-size: 14px;
   color: var(--muted);
 }
+.u-checks-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

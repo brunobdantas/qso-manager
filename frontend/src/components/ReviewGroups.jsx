@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-query'
 import { Button, Empty, Notice } from './ui.jsx'
 import { AlignWrl } from './AlignWrl.jsx'
+import { EditHistory } from './EditHistory.jsx'
 import { QsoDrawer } from './QsoDrawer.jsx'
 import { SkeletonRows } from './Skeleton.tsx'
 import { api } from '../lib/api.ts'
@@ -283,6 +284,7 @@ export function ReviewGroups({ issues, initial, onRefresh, onOneByOne }) {
         <AlignWrl onClose={() => setAligning(false)} onChanged={onRefresh} />
       )}
       <Kept actions={actions} />
+      <EditHistory onChanged={onRefresh} />
       {!selected ? (
         <Empty title="Fila limpa">
           {issues?.counts?.kept

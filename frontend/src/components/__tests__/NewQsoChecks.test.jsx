@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { NewQsoChecks } from '../NewQsoChecks.jsx'
+import { suggestedEdit } from '../QsoDrawer.jsx'
 import { checksText } from '../../pages/Overview.jsx'
 
 const item = (call, kind, findings) => ({
@@ -109,6 +110,15 @@ describe('new QSO checks', () => {
     expect(JSON.parse(posts()[0][1].body)).toEqual({
       logical_ids: ['W1AW/9WI'],
     })
+  })
+
+  it('passes on only what the edit screen can write', () => {
+    const country = REPORT.items[0].findings[0]
+    const state = REPORT.items[0].findings[1]
+    const grid = { field: 'GRIDSQUARE', value: 'FN31PR', suggestion: '' }
+    expect(suggestedEdit([country, state, grid])).toEqual({ STATE: 'WI' })
+    expect(suggestedEdit([{ ...state, accepted: true }])).toEqual({})
+    expect(suggestedEdit(undefined)).toEqual({})
   })
 
   it('undoes a decision', async () => {

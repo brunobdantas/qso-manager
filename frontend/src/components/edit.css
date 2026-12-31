@@ -1,0 +1,55 @@
+.u-edit-fields input[type='text'] {
+  width: 100%;
+  min-width: 120px;
+  height: 36px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+}
+.u-edit-fields input.changed {
+  border-color: var(--accent);
+}
+.u-edit-fields td {
+  vertical-align: middle;
+}
+.u-edit-fields td small {
+  display: block;
+}
+.u-edit-level {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.u-edit-targets {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.u-edit-targets > li {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.u-edit-targets label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.u-edit-targets p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.u-edit-targets p.warn {
+  color: var(--warn);
+}
+.u-edit-targets p.bad {
+  color: var(--bad-text);
+}

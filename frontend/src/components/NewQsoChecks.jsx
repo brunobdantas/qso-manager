@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Empty, Notice } from './ui.jsx'
-import { QsoDrawer } from './QsoDrawer.jsx'
+import { EditQso } from './EditQso.jsx'
+import { QsoDrawer, suggestedEdit } from './QsoDrawer.jsx'
 import { SkeletonRows } from './Skeleton.tsx'
 import { api } from '../lib/api.ts'
 import { fieldLabel } from '../lib/causes.ts'
@@ -56,7 +57,7 @@ function Accepted({ batches, busy, onUndo }) {
   )
 }
 
-function CheckTable({ items, busy, onOpen, onAccept }) {
+function CheckTable({ items, busy, onOpen, onFix, onAccept }) {
   return (
     <div className="u-master-table u-checks" tabIndex={0}>
       <table>
@@ -96,15 +97,26 @@ function CheckTable({ items, busy, onOpen, onAccept }) {
                 <td>{f.reason}</td>
                 <td>
                   {i === 0 && (
-                    <Button
-                      kind="secondary"
-                      small
-                      disabled={busy}
-                      aria-label={`Está certo: ${x.call}`}
-                      onClick={() => onAccept(x)}
-                    >
-                      Está certo
-                    </Button>
+                    <div className="u-checks-actions">
+                      {Object.keys(suggestedEdit(x.findings)).length > 0 && (
+                        <Button
+                          small
+                          aria-label={`Corrigir: ${x.call}`}
+                          onClick={() => onFix(x)}
+                        >
+                          Corrigir…
+                        </Button>
+                      )}
+                      <Button
+                        kind="secondary"
+                        small
+                        disabled={busy}
+                        aria-label={`Está certo: ${x.call}`}
+                        onClick={() => onAccept(x)}
+                      >
+                        Está certo
+                      </Button>
+                    </div>
                   )}
                 </td>
               </tr>
@@ -124,6 +136,7 @@ export function NewQsoChecks({ onRefresh }) {
   const [kind, setKind] = useState('wrong')
   const [limit, setLimit] = useState(PAGE)
   const [open, setOpen] = useState(null)
+  const [fix, setFix] = useState(null)
   const [busy, setBusy] = useState(false)
   const checks = useQuery({
     queryKey: ['checks', days],
@@ -203,9 +216,9 @@ export function NewQsoChecks({ onRefresh }) {
       </div>
       <p className="u-muted">
         {data && `${fmt(data.checked)} QSO(s) conferidos. `}
-        Nada é gravado aqui. O país se corrige no site do QRZ. &quot;Está
-        certo&quot; vale para a estação: os próximos QSOs dela com o mesmo valor
-        não avisam de novo.
+        Nada é gravado sem a sua confirmação. O país se corrige no site do QRZ.
+        &quot;Está certo&quot; vale para a estação: os próximos QSOs dela com o
+        mesmo valor não avisam de novo.
       </p>
       {data && !data.lotw && (
         <Notice>
@@ -233,6 +246,7 @@ export function NewQsoChecks({ onRefresh }) {
             items={visible}
             busy={busy}
             onOpen={setOpen}
+            onFix={setFix}
             onAccept={accept}
           />
           {items.length > visible.length && (
@@ -250,6 +264,14 @@ export function NewQsoChecks({ onRefresh }) {
             </div>
           )}
         </>
+      )}
+      {fix && (
+        <EditQso
+          logicalId={fix.logical_id}
+          initial={suggestedEdit(fix.findings)}
+          onClose={() => setFix(null)}
+          onDone={refresh}
+        />
       )}
       {open && (
         <QsoDrawer
