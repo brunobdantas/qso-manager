@@ -51,6 +51,8 @@ export const FIELD_LABELS: Record<string, string> = {
   NAME: 'Nome',
   QTH: 'QTH',
   COMMENT: 'Comentário',
+  CQZ: 'Zona CQ',
+  ITUZ: 'Zona ITU',
 }
 
 export const fieldLabel = (field: string): string =>

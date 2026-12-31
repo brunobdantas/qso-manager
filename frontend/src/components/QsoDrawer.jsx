@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, PencilLine } from 'lucide-react'
 import { Badge, Button, Notice } from './ui.jsx'
 import { BulkActionDialog } from './BulkActionDialog.jsx'
+import { EditHistory } from './EditHistory.jsx'
+import { EDIT_FIELDS, EditQso } from './EditQso.jsx'
 import { api } from '../lib/api.ts'
 import { causeTitle, fieldLabel } from '../lib/causes.ts'
 import { comparisonRows, displayValue } from '../lib/compare.js'
@@ -182,8 +184,9 @@ export function fixesOf(review, capabilities) {
 export function QsoDrawer({ logicalId, onClose, onPrev, onNext, onChanged }) {
   const client = useQueryClient()
   const [edit, setEdit] = useState(null)
+  const [bulk, setBulk] = useState(null)
   const [busy, setBusy] = useState(false)
-  const dialog = useDialog(onClose, { suspended: !!edit })
+  const dialog = useDialog(onClose, { suspended: !!edit || !!bulk })
   const qso = useQuery({
     queryKey: ['qso', logicalId],
     queryFn: () => api('/api/product/log/' + encodeURIComponent(logicalId)),
@@ -262,7 +265,15 @@ export function QsoDrawer({ logicalId, onClose, onPrev, onNext, onChanged }) {
                 </>
               )}
               <Button small disabled={!data} onClick={() => setEdit({})}>
-                <PencilLine size={14} aria-hidden="true" /> Editar
+                <PencilLine size={14} aria-hidden="true" /> Corrigir
+              </Button>
+              <Button
+                small
+                kind="secondary"
+                disabled={!data}
+                onClick={() => setBulk({})}
+              >
+                Adicionar ou excluir
               </Button>
               <button onClick={onClose} aria-label="Fechar">
                 ×
@@ -294,7 +305,14 @@ export function QsoDrawer({ logicalId, onClose, onPrev, onNext, onChanged }) {
                         key={f.target + f.field}
                         kind="secondary"
                         small
-                        onClick={() => setEdit({ action: 'UPDATE', ...f })}
+                        onClick={() =>
+                          EDIT_FIELDS.includes(f.field)
+                            ? setEdit({
+                                initial: { [f.field]: f.value },
+                                targets: [f.target],
+                              })
+                            : setBulk({ action: 'UPDATE', ...f })
+                        }
                       >
                         Corrigir no {providerName(f.target)}:{' '}
                         {fieldLabel(f.field)} {f.value}…
@@ -316,6 +334,7 @@ export function QsoDrawer({ logicalId, onClose, onPrev, onNext, onChanged }) {
               <section>
                 <h3>Nos logbooks</h3>
                 <Comparison key={logicalId} data={data} />
+                <EditHistory qso={data} onChanged={onChanged} />
               </section>
               {data.master && (
                 <section>
@@ -329,10 +348,18 @@ export function QsoDrawer({ logicalId, onClose, onPrev, onNext, onChanged }) {
         </aside>
       </div>
       {edit && (
+        <EditQso
+          logicalId={logicalId}
+          {...edit}
+          onClose={() => setEdit(null)}
+          onDone={changed}
+        />
+      )}
+      {bulk && (
         <BulkActionDialog
           ids={[logicalId]}
-          initial={edit}
-          onClose={() => setEdit(null)}
+          initial={bulk}
+          onClose={() => setBulk(null)}
           onDone={changed}
         />
       )}
