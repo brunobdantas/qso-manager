@@ -48,7 +48,7 @@
 
 # Changelog
 
-## [Não publicado]
+## [2.6.0] - 2026-12-31
 
 ### Conferência dos QSOs novos
 
