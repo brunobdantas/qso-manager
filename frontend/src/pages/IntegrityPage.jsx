@@ -758,7 +758,7 @@ export function IntegrityPage({ embedded = false, reviewQsos }) {
         <>
           <Card
             title="Histórico de decisões"
-            subtitle="Justificativas e evidências armazenadas no computador."
+            subtitle="Justificativas e evidências armazenadas neste aparelho."
           >
             {(history?.decisions || []).slice(0, 100).map((x) => (
               <article className="u-integrity-history" key={x.id}>

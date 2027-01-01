@@ -19,7 +19,7 @@ def test_v9_status_is_unified_and_includes_hrd(tmp_path: Path):
     status = s.status()
     assert status["version"] == __version__
     assert status["product_mode"] == "unified"
-    assert status["capability_parity"] is False
+    assert status["capability_parity"] is True
     assert status["hrd_local_in_mobile"] is True
     assert status["windows_production_ready"] is True
     assert status["android_stage"] == "preview"
@@ -76,7 +76,7 @@ def test_bootstrap_and_diagnostics_do_not_expose_secret_values(tmp_path: Path):
     text = str(boot)
     assert "super-secret-key" not in text
     diagnostic = s.diagnostics()
-    assert diagnostic["capability_parity"] is False
+    assert diagnostic["capability_parity"] is True
     assert diagnostic["windows_production_ready"] is True
     assert diagnostic["android_stage"] == "preview"
     assert "super-secret-key" not in str(diagnostic)

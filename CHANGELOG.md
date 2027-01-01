@@ -48,6 +48,16 @@
 
 # Changelog
 
+## [2.7.0] - 2027-01-01
+
+### Android com as mesmas funções do computador
+
+- O app Android passa a rodar o mesmo backend e a mesma interface do Windows, no lugar do app separado de consulta.
+- Logins protegidos pelo Keystore do Android; arquivos salvos em Downloads/QSO Manager.
+- Downloads e gravações continuam com a tela apagada.
+- Telas ajustadas para o celular: detalhe do QSO, conferência de QSOs novos, comparação de ADIF e Fontes.
+- CI: testes do backend com os pacotes do app e abertura do app num Android emulado.
+
 ## [2.6.0] - 2026-12-31
 
 ### Conferência dos QSOs novos

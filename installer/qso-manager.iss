@@ -1,5 +1,5 @@
 #define MyAppName "PU2BRU QSO Manager"
-#define MyAppVersion "2.6.0"
+#define MyAppVersion "2.7.0"
 #define MyAppPublisher "PU2BRU"
 #define MyAppExeName "PU2BRU-QSO-Manager.exe"
 
@@ -17,7 +17,7 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist-installer
-OutputBaseFilename=PU2BRU-QSO-Manager-Setup-v2.6.0
+OutputBaseFilename=PU2BRU-QSO-Manager-Setup-v2.7.0
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

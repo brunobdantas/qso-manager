@@ -9,8 +9,9 @@ from __future__ import annotations
 import base64
 import json
 import os
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Callable, Dict, Optional
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -18,6 +19,19 @@ from ..core.runtime import user_data_root
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class KeyGuard:
+    """Locks the key file with a key that the operating system keeps."""
+
+    prefix: bytes
+    protect: Callable[[bytes], bytes]
+    unprotect: Callable[[bytes], bytes]
+
+
+# Set by the Android app (mobile/python/keystore.py). Windows uses DPAPI.
+KEY_GUARD: Optional[KeyGuard] = None
 
 
 class CredentialStore:
@@ -72,6 +86,11 @@ class CredentialStore:
     def _key(self) -> bytes:
         if self.key_path.exists():
             raw = self.key_path.read_bytes()
+            if KEY_GUARD and raw.startswith(KEY_GUARD.prefix):
+                unlocked = KEY_GUARD.unprotect(raw[len(KEY_GUARD.prefix):])
+                if len(unlocked) != 32:
+                    raise RuntimeError("Invalid local credential key")
+                return unlocked
             if raw.startswith(self._DPAPI_PREFIX):
                 if os.name != "nt":
                     raise RuntimeError("DPAPI-protected key can only be decrypted on Windows")
@@ -90,7 +109,9 @@ class CredentialStore:
             return raw
         raw = AESGCM.generate_key(bit_length=256)
         to_write = raw
-        if os.name == "nt":
+        if KEY_GUARD:
+            to_write = KEY_GUARD.prefix + KEY_GUARD.protect(raw)
+        elif os.name == "nt":
             try:
                 to_write = self._DPAPI_PREFIX + self._dpapi_protect(raw)
             except Exception:

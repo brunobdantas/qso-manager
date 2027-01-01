@@ -1,0 +1,22 @@
+# Python packages shipped inside the Android app. Every one must be published
+# as a pure Python wheel (py3-none-any): nothing is compiled for the phone.
+# pydantic 2 and cryptography are native, so the app uses pydantic 1 (see
+# python/pydantic_compat.py) and the phone's own AES-GCM (python/keystore.py).
+# fastapi 0.125 is the last release that accepts pydantic 1.
+fastapi==0.125.0
+starlette==0.50.0
+pydantic==1.10.27
+annotated-doc==0.0.7
+typing_extensions==4.16.0
+uvicorn==0.52.4
+h11==0.16.0
+click==8.5.1
+anyio==4.17.0
+idna==3.22
+httpx==0.28.1
+httpcore==1.0.9
+certifi==2026.11.20
+python-multipart==0.0.31
+sqlalchemy==2.0.52
+alembic==1.13.1
+mako==1.4.3

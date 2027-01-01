@@ -105,11 +105,11 @@ class ProductService(OnlineService):
             **base,
             "version": self.VERSION,
             "product_mode": "unified",
-            "mobile_policy": "companion_preview",
+            "mobile_policy": "same_backend",
             "providers": rows,
             "hrd_local_in_mobile": True,
             "navigation": ["overview", "log", "inbox", "qsl", "sources", "tools"],
-            "capability_parity": False,
+            "capability_parity": True,
             "windows_production_ready": True,
             "android_stage": "preview",
         }
@@ -359,7 +359,7 @@ class ProductService(OnlineService):
                 }
                 for row in status["providers"]
             ],
-            "capability_parity": False,
+            "capability_parity": True,
             "windows_production_ready": True,
             "android_stage": "preview",
             "navigation": status.get("navigation", []),

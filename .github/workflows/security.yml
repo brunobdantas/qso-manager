@@ -38,9 +38,3 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm audit --omit=dev --audit-level=high
-
-      - name: Audit Android companion runtime dependencies
-        working-directory: mobile
-        run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm audit --omit=dev --audit-level=high

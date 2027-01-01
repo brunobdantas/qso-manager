@@ -21,7 +21,12 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: mobile/package.json
+          cache-dependency-path: frontend/package-lock.json
+
+      # The same Python version as inside the app.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
 
       - uses: actions/setup-java@v5
         with:
@@ -31,21 +36,8 @@ jobs:
       # Caches Gradle dependencies between runs so each build does not
       # download everything again from Maven Central (which answers 429).
       - uses: gradle/actions/setup-gradle@v4
-
-      - name: Verify preinstalled Android SDK
-        shell: bash
-        run: |
-          test -n "$ANDROID_HOME"
-          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version
-
-      - name: Install mobile dependencies
-        working-directory: mobile
-        run: npm install --no-audit --no-fund
-
-      - name: Mobile core tests
-        working-directory: mobile
-        run: npm test
+        with:
+          gradle-version: '8.14.3'
 
       - name: Verify product capability contract
         run: python scripts/verify_product_parity.py
@@ -53,65 +45,110 @@ jobs:
       - name: Production metadata gate
         run: python scripts/verify_production.py
 
-      - name: Build mobile web bundle
+      - name: Build the interface
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Pack the backend and the interface
+        run: python mobile/build_bundle.py
+
+      - name: Backend tests on the packages the app ships
+        run: |
+          python -m pip install pytest==9.0.3 cryptography==50.0.1
+          python mobile/python/run_backend_tests.py mobile/build/server/deps
+
+      # With the repository secrets, every release has the same signature and
+      # installs over the previous one. Without them Android asks to uninstall.
+      - name: Load the signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::warning::No signing key in the repository secrets; using a temporary one."
+            exit 0
+          fi
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Build the APKs
         working-directory: mobile
-        run: npm run build
+        run: gradle assembleDebug assembleRelease --stacktrace
 
-      - name: Generate Android project
-        working-directory: mobile
+      - name: Collect the APKs
         run: |
-          npx cap add android
-          npx cap sync android
-
-      - name: Resolve mobile version
-        shell: bash
-        run: |
-          VERSION=$(node -p "require('./mobile/package.json').version")
-          echo "MOBILE_VERSION=$VERSION" >> "$GITHUB_ENV"
-
-      - name: Set Android version
-        shell: bash
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-
-          version = json.loads(Path("mobile/package.json").read_text())["version"]
-          major, minor, patch = (int(part) for part in version.split("."))
-          version_code = major * 10000 + minor * 100 + patch
-
-          p = Path("mobile/android/app/build.gradle")
-          text = p.read_text()
-          text = text.replace("versionCode 1", f"versionCode {version_code}")
-          text = text.replace('versionName "1.0"', f'versionName "{version}"')
-          p.write_text(text)
-          PY
-
-      - name: Build installable APK
-        working-directory: mobile/android
-        run: ./gradlew assembleDebug --stacktrace
-
-      - name: Verify APK
-        shell: bash
-        run: |
-          APK="mobile/android/app/build/outputs/apk/debug/app-debug.apk"
-          test -f "$APK"
-          mkdir -p dist-android
-          OUTPUT="dist-android/PU2BRU-QSO-Manager-v${MOBILE_VERSION}-Android-preview.apk"
-          cp "$APK" "$OUTPUT"
+          mkdir -p dist-android dist-test
+          OUTPUT="dist-android/PU2BRU-QSO-Manager-v$(cat VERSION)-Android-preview.apk"
+          cp mobile/app/build/outputs/apk/release/app-release.apk "$OUTPUT"
+          cp mobile/app/build/outputs/apk/debug/app-debug.apk dist-test/app-debug.apk
           ls -lh "$OUTPUT"
           sha256sum "$OUTPUT"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$OUTPUT"
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
           name: PU2BRU-QSO-Manager-Android
-          path: dist-android/PU2BRU-QSO-Manager-v${{ env.MOBILE_VERSION }}-Android-preview.apk
+          path: dist-android/*.apk
           if-no-files-found: error
           retention-days: 30
 
-  publish-release:
+      - name: Upload test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-apk
+          path: dist-test/app-debug.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  emulator-test:
     needs: build-android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-test-apk
+          path: dist-test
+
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Open the app on an emulated phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: true
+          script: |
+            adb install dist-test/app-debug.apk
+            node mobile/tests/smoke.mjs smoke || { adb logcat -d > smoke/logcat.txt; exit 1; }
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-screenshots
+          path: smoke
+          retention-days: 14
+
+  publish-release:
+    needs: [build-android, emulator-test]
     # Publishes the release for the version in VERSION. On main this runs
     # once per version: when the release already has this platform's file,
     # nothing is uploaded, so later commits never replace published files.

@@ -5,9 +5,15 @@
 [![Integrations](https://github.com/brunobdantas/qso-manager/actions/workflows/release3-integrations.yml/badge.svg)](https://github.com/brunobdantas/qso-manager/actions/workflows/release3-integrations.yml)
 [![Windows](https://github.com/brunobdantas/qso-manager/actions/workflows/release4-windows-installer.yml/badge.svg)](https://github.com/brunobdantas/qso-manager/actions/workflows/release4-windows-installer.yml)
 
-**PU2BRU QSO Manager v2.6.0** é um gerenciador local-first para radioamadorismo que consolida, compara e reconcilia QSOs entre múltiplos logbooks, com foco em integridade de dados e escritas remotas auditáveis.
+**PU2BRU QSO Manager v2.7.0** é um gerenciador local-first para radioamadorismo que consolida, compara e reconcilia QSOs entre múltiplos logbooks, com foco em integridade de dados e escritas remotas auditáveis.
 
-> **Status:** Windows 11 é o alvo de produção da v2.6.0. O aplicativo Android é um companion em preview e não executa as rotinas remotas de CRUD.
+> **Status:** Windows 11 é o alvo de produção da v2.7.0. O aplicativo Android, em preview, roda o mesmo programa e tem as mesmas funções.
+
+## Melhorias v2.7.0 — Android com as mesmas funções
+
+- o app Android roda o mesmo programa do computador, com todas as telas e regras;
+- logins guardados com a proteção do próprio aparelho, e arquivos salvos em Downloads;
+- telas ajustadas para o celular.
 
 ## Melhorias v2.6.0 — conferir e corrigir QSOs
 
@@ -339,9 +345,9 @@ Mais detalhes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Escopo de plataforma
 
-| Plataforma | Estado v1.1.0 |
+| Plataforma | Estado |
 | --- | --- |
 | Windows 11 | **Produção** |
-| Android | **Preview / companion** |
+| Android | **Preview**, mesmas funções |
 
-O Android participa de leitura, comparação e gestão local de fontes compatíveis, mas não deve ser interpretado como equivalente ao desktop para mutações auditadas no QRZ.
+O app Android leva dentro dele o mesmo backend e a mesma interface do Windows (veja [mobile/README.md](mobile/README.md)). Os dados ficam no aparelho: celular e computador não trocam decisões, logins nem histórico. Exige Android 10 ou mais novo, de 64 bits.
