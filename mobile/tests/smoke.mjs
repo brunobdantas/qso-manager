@@ -104,6 +104,8 @@ const keyFile = adb('exec-out', 'run-as', APP, 'cat', 'files/qso-manager/.cloud-
 check(keyFile.subarray(0, 5).toString() === 'AKS1:', 'the key file is locked by the Android Keystore')
 
 await app.call('PUT', '/api/product/sources/HRD/adif', { content: `<EOH>\n${qsos}`, filename: 'smoke.adi' })
+// HRD starts outside the comparison, as on the computer.
+await app.call('PUT', '/api/product/sources/HRD/scope', { scope: 'ACTIVE' })
 const log = await app.call('GET', '/api/product/log?page=1&page_size=50')
 check(log.total === 300, `imported QSOs are in the log (${log.total})`)
 

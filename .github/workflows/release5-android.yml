@@ -139,6 +139,19 @@ jobs:
             adb install dist-test/app-debug.apk
             node mobile/tests/smoke.mjs smoke || { adb logcat -d > smoke/logcat.txt; exit 1; }
 
+      # TEMPORARY: small copies in the log, to look at them from outside GitHub.
+      - name: Print screenshots
+        if: always()
+        run: |
+          pip install -q pillow
+          python - <<'PY'
+          import base64, glob, io
+          from PIL import Image
+          for f in sorted(glob.glob("smoke/*.png")):
+              im = Image.open(f).convert("RGB"); im.thumbnail((420, 900)); b = io.BytesIO(); im.save(b, "JPEG", quality=60)
+              print("IMG", f.split("/")[1], base64.b64encode(b.getvalue()).decode())
+          PY
+
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
