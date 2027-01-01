@@ -36,6 +36,10 @@ logs/*
 # Build and coverage outputs
 dist-installer/
 mobile/android/
+mobile/build/
+mobile/.gradle/
+mobile/app/build/
+mobile/app/src/main/assets/server.*
 .coverage
 coverage.xml
 htmlcov/

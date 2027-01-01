@@ -1,0 +1,67 @@
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+
+def appVersion = file('../../VERSION').text.trim()
+def (major, minor, patch) = appVersion.tokenize('.')*.toInteger()
+// Set in CI from repository secrets; without them the build is signed with the
+// debug key of the machine that made it.
+def keystorePath = System.getenv('ANDROID_KEYSTORE_FILE')
+
+android {
+    namespace 'net.pu2bru.qsomanager'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'net.pu2bru.qsomanager'
+        minSdk 29
+        targetSdk 35
+        versionCode major * 10000 + minor * 100 + patch
+        versionName appVersion
+        ndk {
+            // Phones and, for the CI emulator, x86_64.
+            abiFilters 'arm64-v8a', 'x86_64'
+        }
+    }
+    signingConfigs {
+        release {
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS') ?: 'qso-manager'
+                keyPassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig keystorePath ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// Only the Python runtime comes from Chaquopy. The backend, its packages and
+// the interface are in assets/server.zip, made by build_bundle.py.
+chaquopy {
+    defaultConfig {
+        version = '3.13'
+        pyc {
+            src = false
+        }
+    }
+}
+
+tasks.register('checkServerBundle') {
+    doLast {
+        if (!file('src/main/assets/server.zip').exists()) {
+            throw new GradleException('Run "python mobile/build_bundle.py" first.')
+        }
+    }
+}
+preBuild.dependsOn checkServerBundle

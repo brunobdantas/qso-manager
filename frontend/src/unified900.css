@@ -814,6 +814,7 @@ select {
   border-radius: 50%;
   background: var(--muted);
   display: inline-block;
+  flex-shrink: 0;
 }
 .u-dot.ok {
   background: var(--ok);
@@ -1658,6 +1659,26 @@ select {
     display: flex;
     flex-direction: column;
   }
+  .u-mobile-top > .u-mobile-actions {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .u-mobile-actions .u-theme-toggle {
+    margin: 0;
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+  .u-mobile-actions .u-theme-toggle span {
+    display: none;
+  }
+  .u-source-number b {
+    grid-row: auto;
+  }
+  .u-source-number small {
+    grid-column: 1/-1;
+  }
   .u-mobile-top b {
     font-size: 14px;
   }
@@ -1802,7 +1823,12 @@ select {
     flex-direction: column;
   }
   .u-adif-sources article {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .u-adif-sources input:not([type='radio']),
+  .u-adif-sources select {
+    width: 100%;
+    min-width: 0;
   }
   .u-adif-sources .u-radio,
   .u-adif-sources .u-file.wide {
@@ -3189,4 +3215,16 @@ select {
   align-items: center;
   gap: 6px;
   min-height: 34px;
+}
+
+/* On a phone the buttons of the QSO detail go above its title. */
+@media (max-width: 820px) {
+  .u-drawer-head {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .u-drawer-tools {
+    justify-content: flex-end;
+  }
 }

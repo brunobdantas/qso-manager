@@ -26,16 +26,14 @@ def main() -> int:
     version = read("VERSION").strip()
     contract = json.loads(read("shared/product_contract.json"))
     frontend_pkg = json.loads(read("frontend/package.json"))
-    mobile_pkg = json.loads(read("mobile/package.json"))
 
     require(re.fullmatch(r"\d+\.\d+\.\d+", version) is not None, "VERSION must use semantic versioning")
     require(contract["version"] == version, "product contract version mismatch")
     require(frontend_pkg["version"] == version, "frontend package version mismatch")
-    require(mobile_pkg["version"] == version, "mobile package version mismatch")
+    require("file('../../VERSION')" in read("mobile/app/build.gradle"), "Android must take its version from VERSION")
     require(f'__version__ = "{version}"' in read("backend/app/core/version.py"), "backend version mismatch")
     require(f'#define MyAppVersion "{version}"' in read("installer/qso-manager.iss"), "installer version mismatch")
     require(re.search(rf"const\s+VERSION\s*=\s*['\"]{re.escape(version)}['\"]", read("frontend/src/lib/version.js")) is not None, "desktop UI version mismatch")
-    require(re.search(rf"const\s+VERSION\s*=\s*['\"]{re.escape(version)}['\"]", read("mobile/src/App900.jsx")) is not None, "mobile UI version mismatch")
 
     main_py = read("backend/app/main.py")
     require("version=__version__" in main_py, "FastAPI must use canonical version")

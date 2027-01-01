@@ -53,7 +53,7 @@ export const PROVIDER_FIELDS: Record<string, ProviderField[]> = {
   ],
   EQSL: [
     ['username', 'Indicativo / Username', 'text', 'Ex.: PU2BRU'],
-    ['password', 'Senha', 'password', 'Armazenada somente no computador.'],
+    ['password', 'Senha', 'password', 'Armazenada somente neste aparelho.'],
     [
       'qth_nickname',
       'QTH Nickname (opcional)',
@@ -72,7 +72,7 @@ export const PROVIDER_FIELDS: Record<string, ProviderField[]> = {
       'password',
       'Senha LoTW',
       'password',
-      'Use a senha da conta LoTW; não é a senha do certificado TQSL. Armazenada somente no computador.',
+      'Use a senha da conta LoTW; não é a senha do certificado TQSL. Armazenada somente neste aparelho.',
     ],
   ],
   HRDLOG: [

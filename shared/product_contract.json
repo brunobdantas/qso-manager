@@ -1,6 +1,6 @@
 {
   "product": "PU2BRU QSO Manager",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "navigation": [
     {
       "id": "overview",
@@ -78,14 +78,14 @@
     },
     "android": {
       "stage": "preview",
-      "all_core_capabilities": false,
-      "eqsl_qrz_safe_sync": false,
+      "all_core_capabilities": true,
+      "eqsl_qrz_safe_sync": true,
       "hrd_local_mode": "ADIF import",
-      "note": "Companion app; remote logbook CRUD is intentionally disabled.",
-      "parallel_source_sync_progress": false,
-      "lotw_full_incremental_sync": false,
-      "award_master_from_loaded_snapshots": false,
-      "remote_logbook_crud": false
+      "parallel_source_sync_progress": true,
+      "lotw_full_incremental_sync": true,
+      "award_master_from_loaded_snapshots": true,
+      "remote_logbook_crud": true,
+      "note": "Runs the same backend and interface as Windows, inside the app."
     }
   }
 }

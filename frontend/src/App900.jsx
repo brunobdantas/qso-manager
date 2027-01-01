@@ -271,14 +271,25 @@ export default function App900() {
           <b>QSO Manager</b>
           <small>PU2BRU · v{VERSION}</small>
         </div>
-        <Button
-          small
-          disabled={busy}
-          onClick={syncAll}
-          aria-label="Atualizar todas as fontes"
-        >
-          <RefreshIcon />
-        </Button>
+        <div className="u-mobile-actions">
+          <ThemeToggle />
+          <button
+            type="button"
+            className="u-theme-toggle"
+            onClick={openCommandPalette}
+            aria-label="Buscar QSO ou ação"
+          >
+            <Search size={16} aria-hidden="true" />
+          </button>
+          <Button
+            small
+            disabled={busy}
+            onClick={syncAll}
+            aria-label="Atualizar todas as fontes"
+          >
+            <RefreshIcon />
+          </Button>
+        </div>
       </header>
       <main className="u-main">
         {!boot && (

@@ -1,10 +1,10 @@
-# Production Readiness — v2.6.0
+# Production Readiness — v2.7.0
 
 ## Supported production target
 
-**Windows 11 x64-compatible** is the production target for v2.6.0.
+**Windows 11 x64-compatible** is the production target for v2.7.0.
 
-The Android application is a companion preview. It intentionally does not claim parity for audited QRZ mutation.
+The Android application is a preview. It runs the same backend and interface as Windows, so the guarantees below apply to it too. CI runs the backend tests on its package set and opens the app on an emulator.
 
 ## Release gates
 

@@ -1,4 +1,5 @@
 import type { paths } from '../api/schema'
+import { onPhone, saveOnPhone } from './phone.ts'
 
 export class ApiError extends Error {
   status: number
@@ -77,6 +78,10 @@ export function downloadBlob(
   type = 'text/plain;charset=utf-8',
 ): void {
   const blob = content instanceof Blob ? content : new Blob([content], { type })
+  if (onPhone()) {
+    void saveOnPhone(name, blob)
+    return
+  }
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
