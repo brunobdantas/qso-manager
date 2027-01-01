@@ -107,7 +107,7 @@ jobs:
   emulator-test:
     needs: build-android
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -137,7 +137,7 @@ jobs:
           disable-animations: true
           script: |
             adb install dist-test/app-debug.apk
-            node mobile/tests/smoke.mjs smoke || { adb logcat -d > smoke/logcat.txt; exit 1; }
+            node mobile/tests/smoke.mjs smoke || { adb logcat -d > smoke/logcat.txt; grep -E "QSOManager|AndroidRuntime|ANR in|python" smoke/logcat.txt | tail -60; exit 1; }
 
       - name: Upload screenshots
         if: always()

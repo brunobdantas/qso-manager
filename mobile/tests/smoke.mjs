@@ -10,7 +10,7 @@ const PORT = 18473
 const out = process.argv[2] || 'smoke'
 mkdirSync(out, { recursive: true })
 const adb = (...args) =>
-  execFileSync('adb', args, { maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] })
+  execFileSync('adb', args, { maxBuffer: 1 << 28, timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] })
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 const check = (ok, what) => {
   if (!ok) throw new Error('FAILED: ' + what)
@@ -53,8 +53,13 @@ async function open() {
     waiting.get(message.id)?.(message)
     waiting.delete(message.id)
   }
-  const send = (method, params) => new Promise((done) => {
-    waiting.set(++id, done)
+  const send = (method, params) => new Promise((done, fail) => {
+    const timer = setTimeout(
+      () => fail(new Error('The page did not answer: ' + JSON.stringify(params).slice(0, 200))), 60000)
+    waiting.set(++id, (message) => {
+      clearTimeout(timer)
+      done(message)
+    })
     socket.send(JSON.stringify({ id, method, params }))
   })
   const run = async (expression) => {
@@ -74,12 +79,15 @@ async function open() {
       if (r.status !== 200) throw new Error(`${method} ${path}: ${r.status} ${r.body.slice(0, 400)}`)
       return JSON.parse(r.body)
     })
-  // A real tap: Android's Back ignores pages that were opened without one.
+  // A tap on the screen itself: Android's Back ignores pages opened without one.
   const tap = async (selector) => {
-    const point = await run(`const b=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
-      return {x:b.x+b.width/2,y:b.y+b.height/2}`)
-    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
-    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    adb('shell', 'uiautomator', 'dump', '/sdcard/screen.xml')
+    const screen = adb('exec-out', 'cat', '/sdcard/screen.xml').toString()
+    const view = screen.match(/class="android\.webkit\.WebView"[^>]*bounds="\[(\d+),(\d+)\]/)
+    if (!view) throw new Error('The app is not in front: ' + screen.slice(0, 600))
+    const [x, y] = await run(`const b=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+      return [b.x+b.width/2,b.y+b.height/2].map((v)=>v*devicePixelRatio)`)
+    adb('shell', 'input', 'tap', String(Math.round(x + Number(view[1]))), String(Math.round(y + Number(view[2]))))
     await sleep(1500)
   }
   return { run, call, tap, close: () => socket.close() }
