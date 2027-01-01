@@ -30,9 +30,9 @@ public class MainActivity extends Activity {
     private static final int PICK_FILE = 1;
     // Closes an open window first; only then does Back leave the page.
     private static final String CLOSE_DIALOG =
-            "(function(){var d=document.querySelector('[role=dialog],[aria-modal=true]');if(!d)return false;"
-            + "(d.contains(document.activeElement)?document.activeElement:d).dispatchEvent("
-            + "new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return true})()";
+            "(function(){var s='[role=dialog],[aria-modal=true]',a=document.activeElement,l=document.querySelectorAll(s);"
+            + "if(!l.length)return false;var d=a&&a.closest(s)?a:l[l.length-1];"
+            + "d.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return true})()";
     private static WeakReference<MainActivity> current = new WeakReference<>(null);
 
     private FrameLayout root;

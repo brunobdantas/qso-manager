@@ -53,14 +53,13 @@ async function open() {
     waiting.get(message.id)?.(message)
     waiting.delete(message.id)
   }
+  const send = (method, params) => new Promise((done) => {
+    waiting.set(++id, done)
+    socket.send(JSON.stringify({ id, method, params }))
+  })
   const run = async (expression) => {
-    const answer = await new Promise((done) => {
-      waiting.set(++id, done)
-      socket.send(JSON.stringify({
-        id,
-        method: 'Runtime.evaluate',
-        params: { expression: `(async()=>{${expression}})()`, awaitPromise: true, returnByValue: true },
-      }))
+    const answer = await send('Runtime.evaluate', {
+      expression: `(async()=>{${expression}})()`, awaitPromise: true, returnByValue: true,
     })
     const problem = answer.error || answer.result?.exceptionDetails
     if (problem) throw new Error(JSON.stringify(problem).slice(0, 600))
@@ -75,7 +74,15 @@ async function open() {
       if (r.status !== 200) throw new Error(`${method} ${path}: ${r.status} ${r.body.slice(0, 400)}`)
       return JSON.parse(r.body)
     })
-  return { run, call, close: () => socket.close() }
+  // A real tap: Android's Back ignores pages that were opened without one.
+  const tap = async (selector) => {
+    const point = await run(`const b=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+      return {x:b.x+b.width/2,y:b.y+b.height/2}`)
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await sleep(1500)
+  }
+  return { run, call, tap, close: () => socket.close() }
 }
 
 const shot = async (name) => {
@@ -135,10 +142,18 @@ adb('shell', 'am', 'force-stop', APP)
 app = await open()
 check(provider(await app.call('GET', '/api/product/status'), 'HRDLOG').configured, 'logins survive a restart')
 check((await app.call('GET', '/api/product/log?page=1&page_size=50')).total === 300, 'QSOs survive a restart')
-await app.run(`location.hash='/log'`)
-await sleep(1500)
-adb('shell', 'input', 'keyevent', 'BACK')
-await sleep(1500)
-check((await app.run('return location.hash')) !== '#/log', 'the Back button returns to the previous page')
+const back = async () => {
+  adb('shell', 'input', 'keyevent', 'BACK')
+  await sleep(1500)
+}
+await app.tap('.u-bottom button:nth-of-type(2)')
+check((await app.run('return location.hash')) === '#/log', 'a tap opens the Log')
+await app.tap('.u-mobile-actions button:nth-of-type(2)')
+check(await app.run(`return !!document.querySelector('[role=dialog]')`), 'a tap opens the search')
+await back()
+check(!(await app.run(`return !!document.querySelector('[role=dialog]')`)), 'Back closes the search')
+check((await app.run('return location.hash')) === '#/log', 'and stays in the Log')
+await back()
+check((await app.run('return location.hash')) !== '#/log', 'Back again returns to the previous page')
 app.close()
 console.log('All checks passed')
